@@ -39,12 +39,14 @@ type SessionPayload = TenantContext & {
   storageLimit?: number | null;
 };
 
+let cachedSessionCtx: SessionPayload | null = null;
+
 export function AppShell({ children, storageUsed, storageLimit }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { syncFromServer } = useTheme();
 
-  const [ctx, setCtx] = useState<SessionPayload | null>(null);
+  const [ctx, setCtx] = useState<SessionPayload | null>(cachedSessionCtx);
   const [sessionError, setSessionError] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
@@ -55,6 +57,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
     fetch("/api/auth/session")
       .then((res) => {
         if (res.status === 401) {
+          cachedSessionCtx = null;
           router.replace("/login");
           return null;
         }
@@ -63,6 +66,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
       })
       .then((data: SessionPayload | null) => {
         if (!data) return;
+        cachedSessionCtx = data;
         if (!data.tenant && pathname !== "/admin") {
           router.replace("/onboarding");
           return;
@@ -103,6 +107,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
   }, [cmdOpen, cmdQuery]);
 
   async function handleSignOut() {
+    cachedSessionCtx = null;
     const supabase = createClient();
     await supabase.auth.signOut();
     router.push("/login");

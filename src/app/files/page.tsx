@@ -18,6 +18,7 @@ import {
   Home,
   Loader2,
   CloudUpload,
+  CheckCircle2,
   History,
   Share2,
 } from "lucide-react";
@@ -48,6 +49,15 @@ function FilesVaultContent() {
 
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    fileName: string;
+    loaded: number;
+    total: number;
+    percent: number;
+    index: number;
+    count: number;
+    stage: "uploading" | "finalizing" | "completed";
+  } | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const [previewFile, setPreviewFile] = useState<VaultFile | null>(null);
@@ -104,53 +114,135 @@ function FilesVaultContent() {
     return () => clearTimeout(timer);
   }, [loadData]);
 
+  function uploadSingleFileWithProgress(
+    file: File,
+    folderId: string,
+    onProgress: (loaded: number, total: number, stage: "uploading" | "finalizing") => void
+  ): Promise<{ ok: boolean; payload: Record<string, unknown> }> {
+    return new Promise((resolve) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      if (folderId) formData.append("folderId", folderId);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/files");
+
+      xhr.upload.onprogress = (event) => {
+        const total = event.lengthComputable && event.total > 0 ? event.total : file.size;
+        const loaded = Math.min(event.loaded, total);
+        onProgress(loaded, total, loaded >= total ? "finalizing" : "uploading");
+      };
+
+      xhr.upload.onload = () => {
+        onProgress(file.size, file.size, "finalizing");
+      };
+
+      xhr.onload = () => {
+        let payload: Record<string, unknown> = {};
+        try {
+          payload = xhr.responseText ? (JSON.parse(xhr.responseText) as Record<string, unknown>) : {};
+        } catch {
+          payload = { error: `Server returned status ${xhr.status}` };
+        }
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, payload });
+      };
+
+      xhr.onerror = () => {
+        resolve({ ok: false, payload: { error: "Network error during upload" } });
+      };
+
+      xhr.onabort = () => {
+        resolve({ ok: false, payload: { error: "Upload cancelled" } });
+      };
+
+      xhr.send(formData);
+    });
+  }
+
   async function uploadFiles(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
+    if (!fileList || fileList.length === 0 || uploading) return;
+    const filesToUpload = Array.from(fileList);
     setUploading(true);
+
     let successCount = 0;
     let deduplicatedCount = 0;
     let logicalTotal = 0;
     let physicalTotal = 0;
 
-    for (const file of Array.from(fileList)) {
-      const formData = new FormData();
-      formData.append("file", file);
-      if (currentFolderId) formData.append("folderId", currentFolderId);
-
-      const res = await fetch("/api/files", {
-        method: "POST",
-        body: formData,
-      });
-      const payload = await res.json();
-      if (!res.ok) {
-        toast({
-          title: `Upload failed: ${file.name}`,
-          description: payload.error || "Could not upload file",
-          type: "error",
+    try {
+      for (let idx = 0; idx < filesToUpload.length; idx++) {
+        const file = filesToUpload[idx];
+        setUploadProgress({
+          fileName: file.name,
+          loaded: 0,
+          total: file.size,
+          percent: 0,
+          index: idx + 1,
+          count: filesToUpload.length,
+          stage: "uploading",
         });
-      } else {
-        successCount += 1;
-        if (payload.deduplicated) deduplicatedCount += 1;
-        logicalTotal += Number(payload.logicalBytes ?? file.size);
-        physicalTotal += Number(
-          payload.physicalBytesAdded ?? (payload.deduplicated ? 0 : file.size)
-        );
-      }
-    }
 
-    setUploading(false);
-    if (successCount > 0) {
-      const saved = Math.max(0, logicalTotal - physicalTotal);
-      const description =
-        deduplicatedCount > 0
-          ? `${deduplicatedCount} deduplicated (0 B extra physical storage for identical content; saved ${formatBytes(saved)}).`
-          : `Added ${formatBytes(physicalTotal)} to your private tenant vault.`;
-      toast({
-        title: `${successCount} file${successCount > 1 ? "s" : ""} uploaded`,
-        description,
-        type: "success",
-      });
-      loadData();
+        const { ok, payload } = await uploadSingleFileWithProgress(
+          file,
+          currentFolderId,
+          (loaded, total, stage) => {
+            const rawPct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+            const percent = stage === "finalizing" ? Math.min(95, Math.max(rawPct, 90)) : Math.min(92, rawPct);
+            setUploadProgress({
+              fileName: file.name,
+              loaded,
+              total,
+              percent,
+              index: idx + 1,
+              count: filesToUpload.length,
+              stage,
+            });
+          }
+        );
+
+        if (!ok) {
+          toast({
+            title: `Upload failed: ${file.name}`,
+            description: String(payload.error || "Could not upload file"),
+            type: "error",
+          });
+        } else {
+          successCount += 1;
+          if (payload.deduplicated) deduplicatedCount += 1;
+          logicalTotal += Number(payload.logicalBytes ?? file.size);
+          physicalTotal += Number(
+            payload.physicalBytesAdded ?? (payload.deduplicated ? 0 : file.size)
+          );
+          setUploadProgress({
+            fileName: file.name,
+            loaded: file.size,
+            total: file.size,
+            percent: 100,
+            index: idx + 1,
+            count: filesToUpload.length,
+            stage: "completed",
+          });
+        }
+      }
+
+      if (successCount > 0) {
+        const saved = Math.max(0, logicalTotal - physicalTotal);
+        const description =
+          deduplicatedCount > 0
+            ? `${deduplicatedCount} deduplicated (0 B extra physical storage for identical content; saved ${formatBytes(saved)}).`
+            : `Added ${formatBytes(physicalTotal)} to your private tenant vault.`;
+        toast({
+          title: `${successCount} file${successCount > 1 ? "s" : ""} uploaded`,
+          description,
+          type: "success",
+        });
+        await loadData();
+      }
+    } finally {
+      setUploading(false);
+      setTimeout(() => {
+        setUploadProgress(null);
+      }, 1800);
     }
   }
 
@@ -291,7 +383,9 @@ function FilesVaultContent() {
               New Folder
             </button>
             <label
-              className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-all shadow-xs"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-all shadow-xs ${
+                uploading ? "opacity-80 cursor-not-allowed" : "cursor-pointer hover:opacity-95"
+              }`}
               style={{ backgroundColor: "var(--accent-files)" }}
             >
               {uploading ? (
@@ -299,13 +393,23 @@ function FilesVaultContent() {
               ) : (
                 <Upload className="h-3.5 w-3.5" />
               )}
-              <span>{uploading ? "Uploading..." : "Upload File"}</span>
+              <span>
+                {uploading && uploadProgress
+                  ? `Uploading ${uploadProgress.percent}%`
+                  : uploading
+                  ? "Uploading..."
+                  : "Upload File"}
+              </span>
               <input
                 type="file"
                 multiple
+                disabled={uploading}
                 accept=".pdf,.png,.jpg,.jpeg,.docx"
                 className="hidden"
-                onChange={(e) => uploadFiles(e.target.files)}
+                onChange={(e) => {
+                  uploadFiles(e.target.files);
+                  e.target.value = "";
+                }}
               />
             </label>
           </div>
@@ -315,13 +419,13 @@ function FilesVaultContent() {
         <div
           onDragOver={(e) => {
             e.preventDefault();
-            setDragActive(true);
+            if (!uploading) setDragActive(true);
           }}
           onDragLeave={() => setDragActive(false)}
           onDrop={(e) => {
             e.preventDefault();
             setDragActive(false);
-            uploadFiles(e.dataTransfer.files);
+            if (!uploading) uploadFiles(e.dataTransfer.files);
           }}
           style={
             dragActive
@@ -333,19 +437,78 @@ function FilesVaultContent() {
           }
           className="glass-card rounded-2xl border-2 border-dashed border-[var(--border-strong)] p-5 text-center transition-all"
         >
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[var(--text-secondary)]">
-            <CloudUpload
-              className="h-5 w-5"
-              style={{ color: dragActive ? "var(--accent-files)" : "var(--text-muted)" }}
-            />
-            <span>
-              Drag &amp; drop files here to upload to{" "}
-              <strong className="text-[var(--text-main)]">
-                {breadcrumbs.at(-1)?.name || "Vault Root"}
-              </strong>{" "}
-              (PDF, PNG, JPG, DOCX · max 15 MB tenant quota)
-            </span>
-          </div>
+          {uploadProgress ? (
+            <div className="max-w-xl mx-auto space-y-2.5 text-left">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  {uploadProgress.stage === "completed" ? (
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: "var(--accent-security)" }}
+                    />
+                  ) : (
+                    <Loader2
+                      className="h-4 w-4 animate-spin shrink-0"
+                      style={{ color: "var(--accent-files)" }}
+                    />
+                  )}
+                  <span className="font-semibold text-[var(--text-main)] truncate">
+                    {uploadProgress.stage === "completed"
+                      ? `Completed: ${uploadProgress.fileName}`
+                      : uploadProgress.stage === "finalizing"
+                      ? `Finalizing in vault: ${uploadProgress.fileName}`
+                      : `Uploading: ${uploadProgress.fileName}`}
+                  </span>
+                  {uploadProgress.count > 1 && (
+                    <span className="text-[11px] text-[var(--text-muted)] shrink-0 tabular-nums">
+                      ({uploadProgress.index}/{uploadProgress.count})
+                    </span>
+                  )}
+                </div>
+                <span className="font-mono text-[11px] font-semibold text-[var(--text-main)] shrink-0 tabular-nums">
+                  {uploadProgress.percent}%
+                </span>
+              </div>
+
+              <div className="h-2 w-full rounded-full bg-[var(--bg-recessed)] border border-[var(--border-subtle)] overflow-hidden">
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{
+                    width: `${uploadProgress.percent}%`,
+                    backgroundColor:
+                      uploadProgress.stage === "completed"
+                        ? "var(--accent-security)"
+                        : "var(--accent-files)",
+                  }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] tabular-nums">
+                <span>
+                  {formatBytes(uploadProgress.loaded)} of {formatBytes(uploadProgress.total)} uploaded
+                </span>
+                <span>
+                  {uploadProgress.stage === "completed"
+                    ? "Done"
+                    : `${formatBytes(Math.max(0, uploadProgress.total - uploadProgress.loaded))} remaining`}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[var(--text-secondary)]">
+              <CloudUpload
+                className="h-5 w-5"
+                style={{ color: dragActive ? "var(--accent-files)" : "var(--text-muted)" }}
+              />
+              <span>
+                Drag &amp; drop files here to upload to{" "}
+                <strong className="text-[var(--text-main)]">
+                  {breadcrumbs.at(-1)?.name || "Vault Root"}
+                </strong>{" "}
+                (PDF, PNG, JPG, DOCX · max 15 MB tenant quota)
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Subfolders in current view */}
