@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const inviteSchema = z.object({
   email: z.string().trim().email("Valid email is required"),
-  role: z.enum(["tenant_admin", "tenant_member"]).default("tenant_member"),
+  role: z.enum(["owner", "member"]).default("member"),
 });
 
 export async function GET() {
@@ -29,7 +29,7 @@ export async function GET() {
       .select("id, tenant_id, user_id, role, status, created_at, profiles:user_id(id, full_name, email)")
       .eq("tenant_id", ctx.tenant.id)
       .order("created_at", { ascending: true }),
-    ctx.membership.role === "tenant_admin"
+    ctx.membership.role === "owner"
       ? admin
           .from("invitations")
           .select("id, tenant_id, email, role, expires_at, accepted_at, created_at")
@@ -58,9 +58,9 @@ export async function POST(request: Request) {
   if (ctx.tenant.status !== "active") {
     return NextResponse.json({ error: "Workspace suspended" }, { status: 403 });
   }
-  if (ctx.membership.role !== "tenant_admin") {
+  if (ctx.membership.role !== "owner") {
     return NextResponse.json(
-      { error: "Only tenant administrators can invite members." },
+      { error: "Only workspace owners can invite members." },
       { status: 403 }
     );
   }

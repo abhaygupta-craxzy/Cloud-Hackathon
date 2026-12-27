@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { logActivity } from "@/lib/activity";
 
 const updateMemberSchema = z.object({
-  role: z.enum(["tenant_admin", "tenant_member"]).optional(),
+  role: z.enum(["owner", "member"]).optional(),
   status: z.enum(["active", "suspended"]).optional(),
 });
 
@@ -18,9 +18,9 @@ export async function PATCH(
   if (!ctx.tenant || !ctx.membership) {
     return NextResponse.json({ error: "No active organization" }, { status: 403 });
   }
-  if (ctx.membership.role !== "tenant_admin") {
+  if (ctx.membership.role !== "owner") {
     return NextResponse.json(
-      { error: "Only tenant administrators can update member roles." },
+      { error: "Only workspace owners can update member roles." },
       { status: 403 }
     );
   }
@@ -44,9 +44,9 @@ export async function PATCH(
     return NextResponse.json({ error: "Member not found" }, { status: 404 });
   }
 
-  if (target.user_id === ctx.userId && parsed.data.role && parsed.data.role !== "tenant_admin") {
+  if (target.user_id === ctx.userId && parsed.data.role && parsed.data.role !== "owner") {
     return NextResponse.json(
-      { error: "You cannot demote yourself from tenant administrator." },
+      { error: "You cannot demote yourself from workspace owner." },
       { status: 400 }
     );
   }
@@ -84,9 +84,9 @@ export async function DELETE(
   if (!ctx.tenant || !ctx.membership) {
     return NextResponse.json({ error: "No active organization" }, { status: 403 });
   }
-  if (ctx.membership.role !== "tenant_admin") {
+  if (ctx.membership.role !== "owner") {
     return NextResponse.json(
-      { error: "Only tenant administrators can remove members." },
+      { error: "Only workspace owners can remove members." },
       { status: 403 }
     );
   }

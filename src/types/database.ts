@@ -1,5 +1,6 @@
 export type TenantStatus = "active" | "suspended";
-export type MembershipRole = "tenant_admin" | "tenant_member";
+export type MembershipRole = "owner" | "member";
+export type ThemePreference = "system" | "light" | "dark";
 export type MembershipStatus = "active" | "suspended";
 
 export interface Tenant {
@@ -17,6 +18,7 @@ export interface Profile {
   full_name: string;
   email: string;
   is_platform_admin: boolean;
+  theme_preference?: ThemePreference;
   created_at: string;
 }
 
@@ -48,6 +50,8 @@ export interface VaultFile {
   file_type: string;
   file_size: number;
   uploaded_by: string | null;
+  current_version_id?: string | null;
+  version_count?: number;
   created_at: string;
   updated_at: string;
   uploader?: {

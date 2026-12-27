@@ -25,6 +25,8 @@ import { createClient } from "@/lib/supabase/client";
 import { formatBytes } from "@/lib/utils";
 import type { TenantContext, VaultFile } from "@/types/database";
 import { FileTypeBadge } from "@/components/vault/file-icon";
+import { ThemeSwitcher } from "@/components/ui/theme-switcher";
+import { useTheme } from "@/components/theme-provider";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -40,6 +42,7 @@ type SessionPayload = TenantContext & {
 export function AppShell({ children, storageUsed, storageLimit }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { syncFromServer } = useTheme();
 
   const [ctx, setCtx] = useState<SessionPayload | null>(null);
   const [sessionError, setSessionError] = useState(false);
@@ -65,13 +68,15 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
           return;
         }
         setCtx(data);
+        if (data.profile?.theme_preference) {
+          syncFromServer(data.profile.theme_preference);
+        }
       })
       .catch(() => {
         setSessionError(true);
       });
-  }, [pathname, router]);
+  }, [pathname, router, syncFromServer]);
 
-  // Global Cmd+K / Ctrl+K shortcut for Command Palette
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -105,16 +110,22 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
   }
 
   const navItems = [
-    { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-    { href: "/files", label: "My Files", icon: Files },
-    { href: "/folders", label: "Folders", icon: FolderOpen },
-    { href: "/members", label: "Members", icon: Users },
-    { href: "/activity", label: "Activity", icon: Activity },
-    { href: "/settings", label: "Settings", icon: Settings },
+    { href: "/dashboard", label: "Overview", icon: LayoutDashboard, accent: "var(--accent-dashboard)", tint: "var(--accent-dashboard-tint)" },
+    { href: "/files", label: "My Files", icon: Files, accent: "var(--accent-files)", tint: "var(--accent-files-tint)" },
+    { href: "/folders", label: "Folders", icon: FolderOpen, accent: "var(--accent-folders)", tint: "var(--accent-folders-tint)" },
+    { href: "/members", label: "Members", icon: Users, accent: "var(--accent-members)", tint: "var(--accent-members-tint)" },
+    { href: "/activity", label: "Activity", icon: Activity, accent: "var(--accent-activity)", tint: "var(--accent-activity-tint)" },
+    { href: "/settings", label: "Settings", icon: Settings, accent: "var(--accent-settings)", tint: "var(--accent-settings-tint)" },
   ];
 
   if (ctx?.isPlatformAdmin) {
-    navItems.push({ href: "/admin", label: "Platform Admin", icon: ShieldAlert });
+    navItems.push({
+      href: "/admin",
+      label: "Platform Admin",
+      icon: ShieldAlert,
+      accent: "var(--accent-security)",
+      tint: "var(--accent-security-tint)",
+    });
   }
 
   const resolvedUsed = storageUsed ?? ctx?.storageUsed ?? null;
@@ -125,39 +136,46 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
     : 0;
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200 w-64">
+    <div className="flex flex-col h-full glass-sidebar border-r w-64">
       {/* Brand */}
-      <div className="px-4 h-16 flex items-center justify-between border-b border-slate-100">
+      <div className="px-4 h-16 flex items-center justify-between border-b border-[var(--border-subtle)]">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+          <div
+            className="h-8 w-8 rounded-xl flex items-center justify-center border border-[var(--border-strong)]"
+            style={{ backgroundColor: "var(--accent-primary-tint)", color: "var(--accent-primary)" }}
+          >
             <Layers className="h-4 w-4" />
           </div>
-          <span className="font-bold text-base tracking-tight text-slate-900">
+          <span className="font-bold text-base tracking-tight text-[var(--text-main)]">
             CampusDrive
           </span>
         </Link>
         <button
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
+          className="lg:hidden p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)]"
+          aria-label="Close navigation"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Tenant Switcher / Badge */}
+      {/* Tenant Badge */}
       {ctx?.tenant && (
         <div className="px-3 pt-4 pb-2">
-          <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 px-3 py-2.5">
-            <div className="flex items-center gap-2">
-              <div className="h-7 w-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+          <div className="surface-recessed rounded-xl px-3 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0"
+                style={{ backgroundColor: "var(--accent-dashboard-tint)", color: "var(--accent-dashboard)" }}
+              >
                 <Building2 className="h-3.5 w-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-900 truncate">
+                <p className="text-xs font-bold text-[var(--text-main)] truncate">
                   {ctx.tenant.name}
                 </p>
-                <p className="text-[11px] text-slate-500 truncate capitalize">
-                  {ctx.membership?.role.replace("_", " ")} · {ctx.tenant.organization_type}
+                <p className="text-[11px] text-[var(--text-secondary)] truncate capitalize">
+                  {ctx.membership?.role} · {ctx.tenant.organization_type}
                 </p>
               </div>
             </div>
@@ -174,13 +192,25 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
               key={item.href}
               href={item.href}
               onClick={() => setMobileOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all ${
+              style={
                 active
-                  ? "bg-indigo-600 text-white shadow-xs shadow-indigo-600/20"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80"
+                  ? {
+                      backgroundColor: item.tint,
+                      color: "var(--text-main)",
+                      borderColor: "var(--border-strong)",
+                    }
+                  : undefined
+              }
+              className={`flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all border ${
+                active
+                  ? "shadow-xs"
+                  : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover,var(--bg-recessed))]"
               }`}
             >
-              <item.icon className={`h-4 w-4 ${active ? "text-white" : "text-slate-400"}`} />
+              <item.icon
+                className="h-4 w-4 shrink-0"
+                style={{ color: active ? item.accent : "var(--text-muted)" }}
+              />
               <span>{item.label}</span>
             </Link>
           );
@@ -189,25 +219,26 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
 
       {/* Storage Widget */}
       <div className="px-3 pb-3">
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+        <div className="surface-recessed rounded-xl p-3 space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-              <HardDrive className="h-3.5 w-3.5 text-indigo-600" />
+            <span className="font-semibold text-[var(--text-main)] flex items-center gap-1.5">
+              <HardDrive className="h-3.5 w-3.5" style={{ color: "var(--accent-storage)" }} />
               Vault Storage
             </span>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
               {storageReady ? `${usedPct}%` : sessionError ? "—" : "..."}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-[var(--border-subtle)] overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all ${
-                usedPct > 85 ? "bg-rose-500" : "bg-indigo-600"
-              }`}
-              style={{ width: `${storageReady ? usedPct : 0}%` }}
+              className="h-full rounded-full transition-all"
+              style={{
+                width: `${storageReady ? usedPct : 0}%`,
+                backgroundColor: usedPct > 85 ? "var(--accent-members)" : "var(--accent-storage)",
+              }}
             />
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-[var(--text-secondary)] tabular-nums">
             {storageReady
               ? `${formatBytes(resolvedUsed)} of ${formatBytes(resolvedLimit)} used`
               : sessionError
@@ -218,20 +249,21 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
       </div>
 
       {/* User Footer */}
-      <div className="p-3 border-t border-slate-100">
+      <div className="p-3 border-t border-[var(--border-subtle)]">
         <div className="flex items-center justify-between gap-2 px-2 py-1.5">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-900 truncate">
+            <p className="text-xs font-semibold text-[var(--text-main)] truncate">
               {ctx?.profile.full_name || "Loading..."}
             </p>
-            <p className="text-[11px] text-slate-500 truncate">
+            <p className="text-[11px] text-[var(--text-muted)] truncate">
               {ctx?.email || ""}
             </p>
           </div>
           <button
             onClick={handleSignOut}
             title="Sign out"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+            aria-label="Sign out"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-members)] hover:bg-[var(--accent-members-tint)] transition-colors"
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -241,7 +273,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F8F9FB]">
+    <div className="min-h-screen flex atmospheric-canvas">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block sticky top-0 h-screen shrink-0">
         {sidebarContent}
@@ -251,7 +283,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
           <div className="relative z-10 h-full">{sidebarContent}</div>
@@ -261,11 +293,11 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/85 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-1 max-w-xl">
+        <header className="sticky top-0 z-30 h-16 glass-nav border-b px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-xl">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              className="lg:hidden p-2 rounded-xl border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-recessed)] shrink-0"
               aria-label="Open menu"
             >
               <Menu className="h-4 w-4" />
@@ -273,30 +305,36 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
 
             <button
               onClick={() => setCmdOpen(true)}
-              className="w-full flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white px-3.5 py-2 text-xs text-slate-500 transition-all"
+              className="w-full min-w-0 flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-recessed)] hover:border-[var(--border-strong)] px-3 sm:px-3.5 py-2 text-xs text-[var(--text-secondary)] transition-all"
             >
-              <span className="flex items-center gap-2">
-                <Search className="h-3.5 w-3.5 text-slate-400" />
-                <span>Search files, folders, or jump anywhere...</span>
+              <span className="flex items-center gap-2 min-w-0">
+                <Search className="h-3.5 w-3.5 text-[var(--text-muted)] shrink-0" />
+                <span className="sm:hidden truncate">Search...</span>
+                <span className="hidden sm:inline truncate">Search files, folders, or jump anywhere...</span>
               </span>
-              <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-mono text-slate-500">
+              <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-mono text-[var(--text-muted)]">
                 <Command className="h-2.5 w-2.5" />K
               </kbd>
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden sm:block">
+              <ThemeSwitcher compact />
+            </div>
             <Link
               href="/files"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors shadow-xs"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition-all shadow-xs"
+              style={{ backgroundColor: "var(--accent-primary)" }}
             >
-              Open Vault
+              <span className="hidden sm:inline">Open Vault</span>
+              <span className="sm:hidden">Vault</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
           {children}
         </main>
       </div>
@@ -304,26 +342,26 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
       {/* Command Palette Modal (Cmd+K) */}
       {cmdOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-start justify-center pt-20 px-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-20 px-4"
           onClick={() => setCmdOpen(false)}
         >
           <div
-            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+            className="glass-elevated rounded-2xl w-full max-w-lg overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-slate-100">
-              <Search className="h-4 w-4 text-slate-400" />
+            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--border-subtle)]">
+              <Search className="h-4 w-4 text-[var(--text-muted)]" />
               <input
                 autoFocus
                 type="text"
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
                 placeholder="Type a file name or destination..."
-                className="flex-1 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                className="flex-1 bg-transparent text-sm text-[var(--text-main)] placeholder:text-[var(--text-muted)] focus:outline-none"
               />
               <button
                 onClick={() => setCmdOpen(false)}
-                className="text-[11px] font-mono text-slate-400 border border-slate-200 rounded px-1.5 py-0.5"
+                className="text-[11px] font-mono text-[var(--text-muted)] border border-[var(--border-subtle)] rounded px-1.5 py-0.5"
               >
                 ESC
               </button>
@@ -331,7 +369,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
 
             <div className="p-2 max-h-80 overflow-y-auto space-y-3">
               <div>
-                <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   Quick Navigation
                 </p>
                 <div className="space-y-0.5">
@@ -342,9 +380,9 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
                         setCmdOpen(false);
                         router.push(item.href);
                       }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-recessed)] hover:text-[var(--text-main)] transition-colors"
                     >
-                      <item.icon className="h-3.5 w-3.5" />
+                      <item.icon className="h-3.5 w-3.5" style={{ color: item.accent }} />
                       <span>{item.label}</span>
                     </button>
                   ))}
@@ -353,7 +391,7 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
 
               {cmdFiles.length > 0 && (
                 <div>
-                  <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     Matching Files in Vault
                   </p>
                   <div className="space-y-0.5">
@@ -364,13 +402,13 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
                           setCmdOpen(false);
                           router.push(`/files?search=${encodeURIComponent(f.original_name)}`);
                         }}
-                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs hover:bg-slate-100 transition-colors"
+                        className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs hover:bg-[var(--bg-recessed)] transition-colors"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <FileTypeBadge fileType={f.file_type} fileName={f.original_name} size="sm" />
-                          <span className="font-medium text-slate-800 truncate">{f.original_name}</span>
+                          <span className="font-medium text-[var(--text-main)] truncate">{f.original_name}</span>
                         </div>
-                        <span className="text-[11px] text-slate-400 shrink-0 ml-2">
+                        <span className="text-[11px] text-[var(--text-muted)] shrink-0 ml-2 tabular-nums">
                           {formatBytes(f.file_size)}
                         </span>
                       </button>
@@ -385,4 +423,3 @@ export function AppShell({ children, storageUsed, storageLimit }: AppShellProps)
     </div>
   );
 }
-

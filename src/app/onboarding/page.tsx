@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, Layers, ArrowRight, Loader2, ShieldCheck, Ticket } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
+import { ThemeSwitcher } from "@/components/ui/theme-switcher";
 
 const ORG_TYPES = [
   "Engineering College",
@@ -106,37 +107,64 @@ export default function OnboardingPage() {
 
   if (checking) {
     return (
-      <div className="min-h-screen bg-[#F8F9FB] flex items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+      <div className="min-h-screen atmospheric-canvas flex items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--accent-primary)" }} />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FB] flex flex-col justify-center py-12 px-4 sm:px-6">
+    <div className="min-h-screen atmospheric-canvas flex flex-col justify-center py-12 px-4 sm:px-6 relative">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <ThemeSwitcher compact />
+      </div>
+
       <div className="sm:mx-auto sm:w-full sm:max-w-lg">
         <div className="flex items-center justify-center gap-2.5 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <div
+            className="h-10 w-10 rounded-xl flex items-center justify-center border border-[var(--border-strong)]"
+            style={{
+              backgroundColor: "var(--accent-primary-tint)",
+              color: "var(--accent-primary)",
+            }}
+          >
             <Layers className="h-5 w-5" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-slate-900">CampusDrive</span>
+          <span className="text-xl font-bold tracking-tight text-[var(--text-main)]">
+            CampusDrive
+          </span>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-7 sm:p-8">
-          <div className="flex rounded-xl bg-slate-100 p-1 mb-6">
+        <div className="glass-elevated rounded-2xl p-7 sm:p-8 space-y-6">
+          {/* Progress & Mode Switcher */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              <span>Step 2 of 2 · Workspace Setup</span>
+              <span style={{ color: "var(--accent-security)" }}>15 MB Isolated Vault</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-[var(--border-subtle)] overflow-hidden">
+              <div
+                className="h-full w-full rounded-full"
+                style={{ backgroundColor: "var(--accent-primary)" }}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[var(--bg-recessed)] border border-[var(--border-subtle)]">
             <button
               type="button"
               onClick={() => {
                 setMode("create");
                 setError(null);
               }}
-              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
                 mode === "create"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-700"
+                  ? "bg-[var(--bg-elevated)] text-[var(--text-main)] shadow-xs border border-[var(--border-strong)]"
+                  : "text-[var(--text-secondary)]"
               }`}
             >
-              Create New Organization
+              <Building2 className="h-3.5 w-3.5" />
+              Create Workspace
             </button>
             <button
               type="button"
@@ -144,18 +172,26 @@ export default function OnboardingPage() {
                 setMode("invite");
                 setError(null);
               }}
-              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all ${
                 mode === "invite"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-500 hover:text-slate-700"
+                  ? "bg-[var(--bg-elevated)] text-[var(--text-main)] shadow-xs border border-[var(--border-strong)]"
+                  : "text-[var(--text-secondary)]"
               }`}
             >
-              Join via Invitation
+              <Ticket className="h-3.5 w-3.5" />
+              Join with Invite
             </button>
           </div>
 
           {error && (
-            <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+            <div
+              className="rounded-xl border px-3.5 py-2.5 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--accent-members-tint)",
+                borderColor: "var(--border-strong)",
+                color: "var(--accent-members)",
+              }}
+            >
               {error}
             </div>
           )}
@@ -163,39 +199,27 @@ export default function OnboardingPage() {
           {mode === "create" ? (
             <form onSubmit={handleCreateOrg} className="space-y-4">
               <div>
-                <h1 className="text-lg font-bold text-slate-900">
-                  Provision your campus vault
-                </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  You will be assigned as the Tenant Administrator with 500 MB isolated storage.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Organization / Institution Name
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  Organization / Club / Department Name
                 </label>
-                <div className="relative">
-                  <Building2 className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={organizationName}
-                    onChange={(e) => setOrganizationName(e.target.value)}
-                    placeholder="ABES Engineering College"
-                    className="w-full rounded-xl border border-slate-200 pl-10 pr-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
-                  />
-                </div>
+                <input
+                  type="text"
+                  required
+                  value={organizationName}
+                  onChange={(e) => setOrganizationName(e.target.value)}
+                  placeholder="ABES CSE Department"
+                  className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                   Organization Type
                 </label>
                 <select
                   value={organizationType}
                   onChange={(e) => setOrganizationType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                  className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
                 >
                   {ORG_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -206,39 +230,44 @@ export default function OnboardingPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Administrator Full Name
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  Your Name (Workspace Owner)
                 </label>
                 <input
                   type="text"
                   required
                   value={administratorName}
                   onChange={(e) => setAdministratorName(e.target.value)}
-                  placeholder="Dr. Rajesh Sharma"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                  placeholder="Abhay Gupta"
+                  className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
               </div>
 
-              <div className="rounded-xl bg-indigo-50/70 border border-indigo-100 p-3 flex items-start gap-2.5 text-xs text-indigo-800">
-                <ShieldCheck className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
-                <span>
-                  Starter folders (Academic Documents, Department Assets, Archives) and RLS policies are provisioned automatically.
-                </span>
+              <div
+                className="rounded-xl border p-3 flex items-center gap-2 text-xs text-[var(--text-secondary)]"
+                style={{
+                  backgroundColor: "var(--accent-security-tint)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: "var(--accent-security)" }} />
+                <span>You will be assigned as workspace owner with 15 MB isolated quota.</span>
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition-all shadow-sm"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-all shadow-sm"
+                style={{ backgroundColor: "var(--accent-primary)" }}
               >
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Provisioning workspace...
+                    Provisioning...
                   </>
                 ) : (
                   <>
-                    Launch Isolated Workspace
+                    Create Isolated Workspace
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -247,44 +276,33 @@ export default function OnboardingPage() {
           ) : (
             <form onSubmit={handleAcceptInvite} className="space-y-4">
               <div>
-                <h1 className="text-lg font-bold text-slate-900">
-                  Accept organization invitation
-                </h1>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Enter the secure invitation token shared by your Tenant Administrator.
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                   Invitation Token
                 </label>
-                <div className="relative">
-                  <Ticket className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={inviteToken}
-                    onChange={(e) => setInviteToken(e.target.value)}
-                    placeholder="Paste your 48-character invite token"
-                    className="w-full rounded-xl border border-slate-200 pl-10 pr-3.5 py-2.5 text-sm font-mono focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
-                  />
-                </div>
+                <input
+                  type="text"
+                  required
+                  value={inviteToken}
+                  onChange={(e) => setInviteToken(e.target.value)}
+                  placeholder="Paste the invitation token shared by your workspace owner"
+                  className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm font-mono placeholder:font-sans"
+                />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-all shadow-sm"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-all shadow-sm"
+                style={{ backgroundColor: "var(--accent-primary)" }}
               >
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Verifying token...
+                    Joining...
                   </>
                 ) : (
                   <>
-                    Join Organization
+                    Accept &amp; Join Workspace
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -296,4 +314,3 @@ export default function OnboardingPage() {
     </div>
   );
 }
-

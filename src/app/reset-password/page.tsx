@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Layers, Lock, Loader2, ArrowRight, AlertCircle, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/toast";
+import { ThemeSwitcher } from "@/components/ui/theme-switcher";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -80,7 +81,11 @@ function ResetPasswordForm() {
 
     setDone(true);
     setSaving(false);
-    toast({ title: "Password updated", description: "You can now sign in with your new password.", type: "success" });
+    toast({
+      title: "Password updated",
+      description: "You can now sign in with your new password.",
+      type: "success",
+    });
     setTimeout(() => {
       router.push("/dashboard");
       router.refresh();
@@ -88,45 +93,66 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FB] flex flex-col justify-center py-12 px-4 sm:px-6">
+    <div className="min-h-screen atmospheric-canvas flex flex-col justify-center py-12 px-4 sm:px-6 relative">
+      <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+        <ThemeSwitcher compact />
+      </div>
+
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <Link href="/" className="flex items-center justify-center gap-2.5 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+          <div
+            className="h-10 w-10 rounded-xl flex items-center justify-center border border-[var(--border-strong)]"
+            style={{
+              backgroundColor: "var(--accent-primary-tint)",
+              color: "var(--accent-primary)",
+            }}
+          >
             <Layers className="h-5 w-5" />
           </div>
-          <span className="text-xl font-bold tracking-tight text-slate-900">CampusDrive</span>
+          <span className="text-xl font-bold tracking-tight text-[var(--text-main)]">
+            CampusDrive
+          </span>
         </Link>
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-7 sm:p-8">
+        <div className="glass-elevated rounded-2xl p-7 sm:p-8">
           <div className="mb-6">
-            <h1 className="text-xl font-bold text-slate-900">Set a new password</h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <h1 className="text-xl font-bold text-[var(--text-main)]">Set a new password</h1>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">
               Choose a strong password for your CampusDrive account.
             </p>
           </div>
 
           {checking ? (
-            <div className="flex items-center justify-center py-8 text-slate-500 gap-2 text-xs">
-              <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-              Verifying recovery session...
+            <div className="flex items-center justify-center py-10">
+              <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--accent-primary)" }} />
             </div>
           ) : done ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 space-y-2">
-              <div className="flex items-center gap-2 font-semibold">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Password updated successfully
-              </div>
-              <p className="text-emerald-700">Redirecting you to your workspace...</p>
+            <div
+              className="rounded-xl border p-4 flex items-center gap-2.5 text-xs font-medium"
+              style={{
+                backgroundColor: "var(--accent-security-tint)",
+                borderColor: "var(--border-strong)",
+              }}
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: "var(--accent-security)" }} />
+              Password updated. Redirecting to your workspace...
             </div>
           ) : !ready ? (
             <div className="space-y-4">
-              <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex items-start gap-2.5">
-                <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{error || "Reset link is invalid or expired."}</span>
+              <div
+                className="rounded-xl border p-4 flex items-start gap-2.5 text-xs font-medium"
+                style={{
+                  backgroundColor: "var(--accent-members-tint)",
+                  borderColor: "var(--border-strong)",
+                  color: "var(--accent-members)",
+                }}
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{error || "Invalid or expired recovery link."}</span>
               </div>
               <Link
                 href="/login"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-recessed)]"
               >
                 Return to Sign in
               </Link>
@@ -134,43 +160,50 @@ function ResetPasswordForm() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                <div
+                  className="rounded-xl border px-3.5 py-2.5 text-xs font-medium"
+                  style={{
+                    backgroundColor: "var(--accent-members-tint)",
+                    borderColor: "var(--border-strong)",
+                    color: "var(--accent-members)",
+                  }}
+                >
                   {error}
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                   New Password
                 </label>
                 <div className="relative">
-                  <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="h-4 w-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                    placeholder="••••••••"
+                    className="input-token w-full rounded-xl pl-10 pr-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Confirm New Password
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                  Confirm Password
                 </label>
                 <div className="relative">
-                  <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Lock className="h-4 w-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
                     minLength={6}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter new password"
-                    className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                    placeholder="••••••••"
+                    className="input-token w-full rounded-xl pl-10 pr-3.5 py-2.5 text-sm"
                   />
                 </div>
               </div>
@@ -178,12 +211,13 @@ function ResetPasswordForm() {
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60 transition-all shadow-sm"
+                style={{ backgroundColor: "var(--accent-primary)" }}
               >
                 {saving ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Updating password...
+                    Updating...
                   </>
                 ) : (
                   <>
@@ -202,7 +236,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F8F9FB]" />}>
+    <Suspense fallback={<div className="min-h-screen atmospheric-canvas" />}>
       <ResetPasswordForm />
     </Suspense>
   );

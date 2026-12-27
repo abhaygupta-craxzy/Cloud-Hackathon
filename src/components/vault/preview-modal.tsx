@@ -37,6 +37,7 @@ function FilePreviewModalInner({
   onDownload: (file: VaultFile) => void;
 }) {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [trustedMimeType, setTrustedMimeType] = useState<string>(file.mime_type);
   const [textContent, setTextContent] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +56,9 @@ function FilePreviewModalInner({
           return;
         }
         setSignedUrl(data.url);
+        if (data.file?.mime_type) {
+          setTrustedMimeType(data.file.mime_type);
+        }
 
         if (file.mime_type === "text/plain" || file.mime_type === "text/csv") {
           try {
@@ -88,25 +92,28 @@ function FilePreviewModalInner({
     setRetryCount((c) => c + 1);
   }
 
-  const isImage = file.mime_type.startsWith("image/");
-  const isPdf = file.mime_type === "application/pdf";
-  const isText = file.mime_type === "text/plain" || file.mime_type === "text/csv";
+  const isImage = trustedMimeType === "image/png" || trustedMimeType === "image/jpeg";
+  const isPdf = trustedMimeType === "application/pdf";
+  const isText = false;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="glass-elevated rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50/70">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-recessed)]">
           <div className="flex items-center gap-3 min-w-0">
             <FileTypeBadge fileType={file.file_type} fileName={file.original_name} />
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-slate-900 truncate">
+              <h3 className="text-sm font-bold text-[var(--text-main)] truncate">
                 {file.original_name}
               </h3>
-              <p className="text-xs text-slate-500 flex items-center gap-2">
-                <span>{formatBytes(file.file_size)}</span>
+              <p className="text-xs text-[var(--text-secondary)] flex items-center gap-2">
+                <span className="tabular-nums">{formatBytes(file.file_size)}</span>
                 <span>·</span>
-                <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                <span
+                  className="inline-flex items-center gap-1 font-medium"
+                  style={{ color: "var(--accent-security)" }}
+                >
                   <Lock className="h-3 w-3" /> Signed Private URL
                 </span>
               </p>
@@ -116,14 +123,15 @@ function FilePreviewModalInner({
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => onDownload(file)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition-all"
+              style={{ backgroundColor: "var(--accent-files)" }}
             >
               <Download className="h-3.5 w-3.5" />
               Download
             </button>
             <button
               onClick={onClose}
-              className="rounded-xl p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors"
+              className="rounded-xl p-2 text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-secondary)] transition-colors"
               aria-label="Close preview"
             >
               <X className="h-4 w-4" />
@@ -132,18 +140,18 @@ function FilePreviewModalInner({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-auto bg-slate-100/70 p-4 flex items-center justify-center min-h-[380px]">
+        <div className="flex-1 overflow-auto bg-[var(--bg-recessed)] p-4 flex items-center justify-center min-h-[380px]">
           {loading ? (
-            <div className="flex flex-col items-center gap-2 text-slate-500">
-              <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+            <div className="flex flex-col items-center gap-2 text-[var(--text-secondary)]">
+              <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--accent-files)" }} />
               <span className="text-xs font-medium">Authorizing private preview...</span>
             </div>
           ) : error ? (
             <div className="text-center space-y-3 max-w-sm">
-              <p className="text-sm text-rose-600 font-medium">{error}</p>
+              <p className="text-sm font-medium" style={{ color: "var(--accent-members)" }}>{error}</p>
               <button
                 onClick={handleRetry}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-secondary)]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Refresh Signed URL
@@ -155,32 +163,33 @@ function FilePreviewModalInner({
               src={signedUrl}
               alt={file.original_name}
               onError={() => setError("Signed preview URL expired or image failed to load.")}
-              className="max-h-[70vh] max-w-full rounded-xl shadow-sm object-contain bg-white"
+              className="max-h-[70vh] max-w-full rounded-xl shadow-sm object-contain bg-[var(--bg-elevated)]"
             />
           ) : isPdf && signedUrl ? (
             <iframe
               src={signedUrl}
               title={file.original_name}
-              className="w-full h-[70vh] rounded-xl border border-slate-200 bg-white"
+              className="w-full h-[70vh] rounded-xl border border-[var(--border-subtle)] bg-white"
             />
           ) : isText && textContent !== null ? (
-            <pre className="w-full h-[65vh] overflow-auto rounded-xl border border-slate-200 bg-white p-4 text-xs font-mono text-slate-800 whitespace-pre-wrap">
+            <pre className="w-full h-[65vh] overflow-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-xs font-mono text-[var(--text-main)] whitespace-pre-wrap">
               {textContent}
             </pre>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-sm space-y-3 shadow-xs">
+            <div className="glass-card rounded-2xl p-8 text-center max-w-sm space-y-3">
               <div className="flex justify-center">
                 <FileTypeBadge fileType={file.file_type} fileName={file.original_name} size="lg" />
               </div>
-              <h4 className="text-sm font-bold text-slate-900">{file.original_name}</h4>
-              <p className="text-xs text-slate-500">
+              <h4 className="text-sm font-bold text-[var(--text-main)]">{file.original_name}</h4>
+              <p className="text-xs text-[var(--text-secondary)]">
                 Inline preview is not available for <span className="font-mono">{file.mime_type}</span>.
                 Download the file securely using the button below.
               </p>
               <div className="pt-2 flex justify-center gap-2">
                 <button
                   onClick={() => onDownload(file)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                  style={{ backgroundColor: "var(--accent-files)" }}
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download File
@@ -190,7 +199,7 @@ function FilePreviewModalInner({
                     href={signedUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-secondary)]"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     Open

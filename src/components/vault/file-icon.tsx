@@ -29,7 +29,14 @@ export function FileTypeBadge({
 
   if (isPdf) {
     return (
-      <div className={`${boxSize} bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center shrink-0`}>
+      <div
+        className={`${boxSize} flex items-center justify-center shrink-0 border`}
+        style={{
+          backgroundColor: "var(--accent-storage-tint)",
+          color: "var(--accent-storage)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
         <FileText className={iconSize} />
       </div>
     );
@@ -38,40 +45,76 @@ export function FileTypeBadge({
   switch (fileType) {
     case "document":
       return (
-        <div className={`${boxSize} bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0`}>
+        <div
+          className={`${boxSize} flex items-center justify-center shrink-0 border`}
+          style={{
+            backgroundColor: "var(--accent-files-tint)",
+            color: "var(--accent-files)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
           <FileText className={iconSize} />
         </div>
       );
     case "spreadsheet":
       return (
-        <div className={`${boxSize} bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0`}>
+        <div
+          className={`${boxSize} flex items-center justify-center shrink-0 border`}
+          style={{
+            backgroundColor: "var(--accent-activity-tint)",
+            color: "var(--accent-activity)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
           <FileSpreadsheet className={iconSize} />
         </div>
       );
     case "presentation":
       return (
-        <div className={`${boxSize} bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0`}>
+        <div
+          className={`${boxSize} flex items-center justify-center shrink-0 border`}
+          style={{
+            backgroundColor: "var(--accent-folders-tint)",
+            color: "var(--accent-folders)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
           <Presentation className={iconSize} />
         </div>
       );
     case "image":
       return (
-        <div className={`${boxSize} bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0`}>
+        <div
+          className={`${boxSize} flex items-center justify-center shrink-0 border`}
+          style={{
+            backgroundColor: "var(--accent-dashboard-tint)",
+            color: "var(--accent-dashboard)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
           <ImageIcon className={iconSize} />
         </div>
       );
     case "archive":
       return (
-        <div className={`${boxSize} bg-pink-50 text-pink-600 border border-pink-100 flex items-center justify-center shrink-0`}>
+        <div
+          className={`${boxSize} flex items-center justify-center shrink-0 border`}
+          style={{
+            backgroundColor: "var(--accent-members-tint)",
+            color: "var(--accent-members)",
+            borderColor: "var(--border-subtle)",
+          }}
+        >
           <Archive className={iconSize} />
         </div>
       );
     default:
       return (
-        <div className={`${boxSize} bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shrink-0`}>
+        <div
+          className={`${boxSize} flex items-center justify-center shrink-0 border border-[var(--border-subtle)] bg-[var(--bg-recessed)] text-[var(--text-secondary)]`}
+        >
           <FileIcon className={iconSize} />
         </div>
       );
   }
 }
-

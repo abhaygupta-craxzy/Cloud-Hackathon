@@ -68,7 +68,20 @@ export async function GET(
 
   return NextResponse.json({
     url: signed.signedUrl,
-    file,
+    file: {
+      id: file.id,
+      tenant_id: file.tenant_id,
+      folder_id: file.folder_id,
+      original_name: file.original_name,
+      mime_type: file.mime_type,
+      file_type: file.file_type,
+      file_size: file.file_size,
+      uploaded_by: file.uploaded_by,
+      current_version_id: file.current_version_id,
+      version_count: file.version_count,
+      created_at: file.created_at,
+      updated_at: file.updated_at,
+    },
   });
 }
 
@@ -104,10 +117,10 @@ export async function PATCH(
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  const isAdmin = ctx.membership.role === "tenant_admin";
-  if (!isAdmin && file.uploaded_by !== ctx.userId) {
+  const isOwner = ctx.membership.role === "owner";
+  if (!isOwner && file.uploaded_by !== ctx.userId) {
     return NextResponse.json(
-      { error: "Only tenant administrators or the file uploader can modify this file." },
+      { error: "Only workspace owners or the file uploader can modify this file." },
       { status: 403 }
     );
   }
@@ -196,31 +209,40 @@ export async function DELETE(
     return NextResponse.json({ error: "File not found" }, { status: 404 });
   }
 
-  const isAdmin = ctx.membership.role === "tenant_admin";
-  if (!isAdmin && file.uploaded_by !== ctx.userId) {
+  const isOwner = ctx.membership.role === "owner";
+  if (!isOwner && file.uploaded_by !== ctx.userId) {
     return NextResponse.json(
-      { error: "Only tenant administrators or the file uploader can delete this file." },
+      { error: "Only workspace owners or the file uploader can delete this file." },
       { status: 403 }
     );
   }
 
-  // Delete object from private storage bucket first
-  const { error: storageError } = await admin.storage
-    .from(BUCKET)
-    .remove([file.storage_path]);
+  // Atomically delete logical file + versions and collect unreferenced blob paths
+  const { data: rpcData, error: rpcError } = await admin.rpc(
+    "delete_file_and_collect_orphans",
+    {
+      p_tenant_id: ctx.tenant.id,
+      p_file_id: id,
+    }
+  );
 
-  if (storageError) {
-    return NextResponse.json({ error: storageError.message }, { status: 500 });
+  if (rpcError || !rpcData || !rpcData.ok) {
+    return NextResponse.json(
+      { error: rpcError?.message || rpcData?.error || "Failed to delete file" },
+      { status: Number(rpcData?.status) || 500 }
+    );
   }
 
-  const { error: dbError } = await admin
-    .from("files")
-    .delete()
-    .eq("id", id)
-    .eq("tenant_id", ctx.tenant.id);
-
-  if (dbError) {
-    return NextResponse.json({ error: dbError.message }, { status: 500 });
+  const orphanPaths: string[] = Array.isArray(rpcData.orphan_paths)
+    ? rpcData.orphan_paths.filter((p: unknown): p is string => typeof p === "string" && p.length > 0)
+    : [];
+  if (orphanPaths.length > 0) {
+    const { error: storageError } = await admin.storage
+      .from(BUCKET)
+      .remove(orphanPaths);
+    if (storageError) {
+      console.error("Failed to remove deleted file storage objects:", orphanPaths, storageError);
+    }
   }
 
   await logActivity({

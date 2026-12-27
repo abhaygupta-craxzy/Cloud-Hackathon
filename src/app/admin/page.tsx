@@ -71,27 +71,39 @@ export default function PlatformAdminPage() {
     <AppShell>
       <div className="space-y-6">
         <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+          <div
+            className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: "var(--accent-security-tint)",
+              color: "var(--accent-security)",
+            }}
+          >
             <ShieldAlert className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">
               Platform Administration
             </h1>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-[var(--text-secondary)]">
               Global SaaS control plane for registered campus tenants and platform usage.
             </p>
           </div>
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center h-48 bg-white rounded-2xl border border-slate-200">
-            <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+          <div className="glass-card rounded-2xl flex items-center justify-center h-48">
+            <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--accent-security)" }} />
           </div>
         ) : forbidden ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
-            <p className="text-sm font-bold text-rose-900">Access Denied</p>
-            <p className="text-xs text-rose-700 mt-1">
+          <div
+            className="rounded-2xl border p-8 text-center"
+            style={{
+              backgroundColor: "var(--accent-members-tint)",
+              borderColor: "var(--border-strong)",
+            }}
+          >
+            <p className="text-sm font-bold text-[var(--text-main)]">Access Denied</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
               This console is restricted to authorized Platform Administrators.
             </p>
           </div>
@@ -105,27 +117,30 @@ export default function PlatformAdminPage() {
                   { label: "Platform Files", value: stats.totalFiles, icon: Files },
                   { label: "Total Storage", value: formatBytes(stats.totalStorageUsed), icon: HardDrive },
                 ].map((s) => (
-                  <div
-                    key={s.label}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center gap-3"
-                  >
-                    <div className="h-9 w-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                  <div key={s.label} className="glass-card rounded-2xl p-4 flex items-center gap-3">
+                    <div
+                      className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: "var(--accent-security-tint)",
+                        color: "var(--accent-security)",
+                      }}
+                    >
                       <s.icon className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="text-xs text-slate-500">{s.label}</p>
-                      <p className="text-lg font-bold text-slate-900">{s.value}</p>
+                      <p className="text-xs text-[var(--text-secondary)]">{s.label}</p>
+                      <p className="text-lg font-bold text-[var(--text-main)] tabular-nums">{s.value}</p>
                     </div>
                   </div>
                 ))}
               </div>
             )}
 
-            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+            <div className="glass-card rounded-2xl overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-recessed)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                       <th className="py-3 px-5">Organization</th>
                       <th className="py-3 px-5">Members</th>
                       <th className="py-3 px-5">Files</th>
@@ -134,27 +149,34 @@ export default function PlatformAdminPage() {
                       <th className="py-3 px-5 text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
+                  <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
                     {tenants.map((t) => (
-                      <tr key={t.id} className="hover:bg-slate-50/60">
+                      <tr key={t.id} className="hover:bg-[var(--bg-recessed)] transition-colors">
                         <td className="py-3.5 px-5">
-                          <p className="font-semibold text-slate-900">{t.name}</p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="font-semibold text-[var(--text-main)]">{t.name}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
                             {t.organization_type} · Created {formatRelativeTime(t.created_at)}
                           </p>
                         </td>
-                        <td className="py-3.5 px-5 text-slate-700">{t.memberCount}</td>
-                        <td className="py-3.5 px-5 text-slate-700">{t.fileCount}</td>
-                        <td className="py-3.5 px-5 font-mono text-slate-700">
+                        <td className="py-3.5 px-5 text-[var(--text-secondary)] tabular-nums">{t.memberCount}</td>
+                        <td className="py-3.5 px-5 text-[var(--text-secondary)] tabular-nums">{t.fileCount}</td>
+                        <td className="py-3.5 px-5 font-mono text-[var(--text-secondary)] tabular-nums">
                           {formatBytes(t.storageUsed)}
                         </td>
                         <td className="py-3.5 px-5">
                           <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            className="inline-flex rounded-full border border-[var(--border-subtle)] px-2.5 py-0.5 text-[11px] font-semibold"
+                            style={
                               t.status === "active"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                : "bg-rose-50 text-rose-700 border border-rose-200"
-                            }`}
+                                ? {
+                                    backgroundColor: "var(--accent-security-tint)",
+                                    color: "var(--accent-security)",
+                                  }
+                                : {
+                                    backgroundColor: "var(--accent-members-tint)",
+                                    color: "var(--accent-members)",
+                                  }
+                            }
                           >
                             {t.status}
                           </span>
@@ -162,11 +184,18 @@ export default function PlatformAdminPage() {
                         <td className="py-3.5 px-5 text-right">
                           <button
                             onClick={() => toggleStatus(t)}
-                            className={`rounded-xl px-3 py-1.5 text-xs font-semibold border transition-colors ${
+                            className="rounded-xl px-3 py-1.5 text-xs font-semibold border border-[var(--border-strong)] transition-colors"
+                            style={
                               t.status === "active"
-                                ? "border-rose-200 text-rose-700 hover:bg-rose-50"
-                                : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                            }`}
+                                ? {
+                                    backgroundColor: "var(--accent-members-tint)",
+                                    color: "var(--accent-members)",
+                                  }
+                                : {
+                                    backgroundColor: "var(--accent-security-tint)",
+                                    color: "var(--accent-security)",
+                                  }
+                            }
                           >
                             {t.status === "active" ? "Suspend" : "Activate"}
                           </button>

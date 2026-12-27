@@ -15,8 +15,12 @@ import {
   Download,
 } from "lucide-react";
 import {
+  AreaChart,
+  Area,
   BarChart,
   Bar,
+  CartesianGrid,
+  ReferenceLine,
   XAxis,
   YAxis,
   Tooltip,
@@ -26,6 +30,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { FileTypeBadge } from "@/components/vault/file-icon";
 import { FilePreviewModal } from "@/components/vault/preview-modal";
+import { TENANT_QUOTA_BYTES } from "@/config/system";
 import { formatBytes, formatRelativeTime } from "@/lib/utils";
 import type { ActivityLog, Membership, Tenant, VaultFile } from "@/types/database";
 import { useToast } from "@/components/ui/toast";
@@ -40,18 +45,22 @@ interface DashboardResponse {
     storageUsed: number;
     storageLimit: number;
     remainingStorage: number;
+    logicalBytes?: number;
+    savedBytes?: number;
+    versionCount?: number;
   };
+  storageHistory?: { date: string; usedBytes: number; usedMb: number }[];
   breakdown: { category: string; bytes: number; count: number }[];
   recentFiles: VaultFile[];
   recentActivity: ActivityLog[];
 }
 
 const SEGMENT_COLORS: Record<string, string> = {
-  Documents: "#3b82f6",
-  Images: "#8b5cf6",
-  Spreadsheets: "#10b981",
-  Presentations: "#f59e0b",
-  Archives: "#ec4899",
+  Documents: "#5c85e6",
+  Images: "#8b7ee8",
+  Spreadsheets: "#4c9a73",
+  Presentations: "#c98a2c",
+  Archives: "#c86a7d",
   Other: "#64748b",
 };
 
@@ -83,32 +92,39 @@ export default function DashboardPage() {
 
   const stats = data?.stats;
   const used = stats?.storageUsed ?? 0;
-  const limit = stats?.storageLimit ?? 524288000;
+  const limit = stats?.storageLimit ?? TENANT_QUOTA_BYTES;
 
   return (
     <AppShell storageUsed={used} storageLimit={limit}>
       {loading ? (
         <div className="flex items-center justify-center h-64">
-          <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+          <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--accent-dashboard)" }} />
         </div>
       ) : !data ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <p className="text-sm text-slate-600">Unable to load workspace metrics.</p>
+        <div className="glass-card rounded-2xl p-8 text-center">
+          <p className="text-sm text-[var(--text-secondary)]">Unable to load workspace metrics.</p>
         </div>
       ) : (
         <div className="space-y-6">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">
                   {data.tenant.name}
                 </h1>
-                <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span
+                  className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--accent-security-tint)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--accent-security)",
+                  }}
+                >
                   Active Vault
                 </span>
               </div>
-              <p className="text-sm text-slate-500 mt-0.5">
+              <p className="text-sm text-[var(--text-secondary)] mt-0.5">
                 Isolated multi-tenant workspace · {data.tenant.organization_type}
               </p>
             </div>
@@ -116,14 +132,15 @@ export default function DashboardPage() {
             <div className="flex items-center gap-2.5">
               <Link
                 href="/folders"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--glass-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-recessed)] transition-colors"
               >
-                <FolderOpen className="h-3.5 w-3.5" />
+                <FolderOpen className="h-3.5 w-3.5" style={{ color: "var(--accent-folders)" }} />
                 Browse Folders
               </Link>
               <Link
                 href="/files"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-colors shadow-xs"
+                style={{ backgroundColor: "var(--accent-files)" }}
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload Files
@@ -131,16 +148,23 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Segmented Storage Bar (Mangy Cloud style) */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-900">Storage Quota Breakdown</h2>
-              <span className="text-xs font-mono text-slate-600">
+          {/* Segmented Storage Bar */}
+          <div className="glass-card rounded-2xl p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text-main)]">Storage Quota Breakdown</h2>
+                {(stats?.savedBytes ?? 0) > 0 && (
+                  <p className="text-xs font-medium mt-0.5" style={{ color: "var(--accent-security)" }}>
+                    Deduplication saved {formatBytes(stats?.savedBytes ?? 0)} ({formatBytes(stats?.logicalBytes ?? 0)} logical across {stats?.versionCount ?? 0} versions)
+                  </p>
+                )}
+              </div>
+              <span className="text-xs font-mono text-[var(--text-secondary)] tabular-nums">
                 {formatBytes(used)} of {formatBytes(limit)} Used ({formatBytes(stats?.remainingStorage ?? 0)} free)
               </span>
             </div>
 
-            <div className="h-4 w-full rounded-xl bg-slate-100 overflow-hidden flex gap-0.5 p-0.5">
+            <div className="h-3.5 w-full rounded-xl bg-[var(--bg-recessed)] border border-[var(--border-subtle)] overflow-hidden flex gap-0.5 p-0.5">
               {data.breakdown.map((seg) => {
                 const pct = (seg.bytes / Math.max(1, limit)) * 100;
                 if (pct <= 0) return null;
@@ -158,15 +182,15 @@ export default function DashboardPage() {
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--text-secondary)]">
               {data.breakdown.map((seg) => (
                 <div key={seg.category} className="flex items-center gap-1.5">
                   <span
                     className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: SEGMENT_COLORS[seg.category] || "#64748b" }}
                   />
-                  <span className="font-medium text-slate-700">{seg.category}</span>
-                  <span className="text-slate-400">({formatBytes(seg.bytes)})</span>
+                  <span className="font-medium text-[var(--text-main)]">{seg.category}</span>
+                  <span className="text-[var(--text-muted)] tabular-nums">({formatBytes(seg.bytes)})</span>
                 </div>
               ))}
             </div>
@@ -179,49 +203,57 @@ export default function DashboardPage() {
                 label: "Total Files",
                 value: String(stats?.totalFiles ?? 0),
                 icon: Files,
-                color: "text-blue-600 bg-blue-50",
+                color: "var(--accent-files)",
+                tint: "var(--accent-files-tint)",
               },
               {
                 label: "Folders",
                 value: String(stats?.totalFolders ?? 0),
                 icon: FolderOpen,
-                color: "text-indigo-600 bg-indigo-50",
+                color: "var(--accent-folders)",
+                tint: "var(--accent-folders-tint)",
               },
               {
                 label: "Storage Used",
                 value: formatBytes(used),
                 icon: HardDrive,
-                color: "text-violet-600 bg-violet-50",
+                color: "var(--accent-storage)",
+                tint: "var(--accent-storage-tint)",
               },
               {
                 label: "Active Members",
                 value: String(stats?.totalMembers ?? 1),
                 icon: Users,
-                color: "text-emerald-600 bg-emerald-50",
+                color: "var(--accent-members)",
+                tint: "var(--accent-members-tint)",
               },
             ].map((m) => (
               <div
                 key={m.label}
-                className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center gap-3.5"
+                className="glass-card card-interactive rounded-2xl p-4 flex items-center gap-3.5"
               >
-                <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${m.color}`}>
+                <div
+                  className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ backgroundColor: m.tint, color: m.color }}
+                >
                   <m.icon className="h-5 w-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-slate-500">{m.label}</p>
-                  <p className="text-xl font-bold text-slate-900 mt-0.5">{m.value}</p>
+                  <p className="text-xs font-medium text-[var(--text-secondary)]">{m.label}</p>
+                  <p className="text-xl font-bold text-[var(--text-main)] mt-0.5 tabular-nums">{m.value}</p>
                 </div>
               </div>
             ))}
           </div>
 
           {/* Recently Modified Files */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <div className="glass-card rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-bold text-slate-900">Recently Uploaded Files</h2>
+              <h2 className="text-sm font-bold text-[var(--text-main)]">Recently Uploaded Files</h2>
               <Link
                 href="/files"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"
+                style={{ color: "var(--accent-files)" }}
               >
                 View all files
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -229,9 +261,9 @@ export default function DashboardPage() {
             </div>
 
             {data.recentFiles.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center">
-                <p className="text-sm font-medium text-slate-600">No files uploaded yet</p>
-                <p className="text-xs text-slate-400 mt-1">
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center">
+                <p className="text-sm font-medium text-[var(--text-main)]">No files uploaded yet</p>
+                <p className="text-xs text-[var(--text-muted)] mt-1">
                   Head to My Files to drag and drop your first campus document.
                 </p>
               </div>
@@ -240,22 +272,22 @@ export default function DashboardPage() {
                 {data.recentFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="group rounded-xl border border-slate-200/90 bg-[#F8F9FB] hover:bg-white hover:border-indigo-200 p-3.5 transition-all flex flex-col justify-between gap-3"
+                    className="group surface-recessed rounded-xl hover:border-[var(--border-strong)] p-3.5 transition-all flex flex-col justify-between gap-3"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <FileTypeBadge fileType={file.file_type} fileName={file.original_name} />
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                         <button
                           onClick={() => setPreviewFile(file)}
                           title="Preview"
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => handleDownload(file)}
                           title="Download"
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
                         >
                           <Download className="h-3.5 w-3.5" />
                         </button>
@@ -264,12 +296,12 @@ export default function DashboardPage() {
                     <div>
                       <p
                         onClick={() => setPreviewFile(file)}
-                        className="text-xs font-semibold text-slate-900 truncate cursor-pointer hover:text-indigo-600"
+                        className="text-xs font-semibold text-[var(--text-main)] truncate cursor-pointer hover:underline"
                         title={file.original_name}
                       >
                         {file.original_name}
                       </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5 tabular-nums">
                         {formatBytes(file.file_size)} · {formatRelativeTime(file.updated_at)}
                       </p>
                     </div>
@@ -279,10 +311,75 @@ export default function DashboardPage() {
             )}
           </div>
 
+          {/* Storage Analytics */}
+          <div className="glass-card rounded-2xl p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+              <div>
+                <h2 className="text-sm font-bold text-[var(--text-main)]">
+                  Current Retained Storage by Blob Creation Date
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Cumulative physical storage of currently retained blobs by creation date. Deleted and previously evicted blobs are not represented.
+                </p>
+              </div>
+              <span className="text-xs font-mono text-[var(--text-muted)] shrink-0 tabular-nums">
+                Quota: {formatBytes(limit)} · Available: {formatBytes(stats?.remainingStorage ?? 0)}
+              </span>
+            </div>
+
+            {!data.storageHistory || data.storageHistory.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-xs text-[var(--text-muted)]">
+                No retained storage blobs yet. Current usage: {formatBytes(used)} of {formatBytes(limit)}.
+              </div>
+            ) : (
+              <div className="h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={data.storageHistory}
+                    margin={{ top: 10, right: 16, left: -12, bottom: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--text-muted)" }} axisLine={false} tickLine={false} />
+                    <YAxis
+                      tick={{ fontSize: 11, fill: "var(--text-muted)" }}
+                      axisLine={false}
+                      tickLine={false}
+                      unit=" MB"
+                      domain={[0, Math.max(15, Math.ceil(limit / (1024 * 1024)))]}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "var(--bg-elevated)",
+                        borderRadius: "12px",
+                        border: "1px solid var(--border-strong)",
+                        color: "var(--text-main)",
+                        fontSize: "12px",
+                      }}
+                    />
+                    <ReferenceLine
+                      y={Number((limit / (1024 * 1024)).toFixed(2))}
+                      stroke="var(--accent-members)"
+                      strokeDasharray="4 4"
+                      label={{ value: "15 MB Quota", position: "insideTopRight", fontSize: 10, fill: "var(--accent-members)" }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="usedMb"
+                      name="Used (MB)"
+                      stroke="var(--accent-storage)"
+                      fill="var(--accent-storage-tint)"
+                      strokeWidth={2}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
           {/* Analytics Chart + Recent Activity */}
           <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5">
-              <h2 className="text-sm font-bold text-slate-900 mb-4">
+            <div className="lg:col-span-7 glass-card rounded-2xl p-5">
+              <h2 className="text-sm font-bold text-[var(--text-main)] mb-4">
                 Storage Distribution by Category
               </h2>
               <div className="h-60 w-full">
@@ -295,12 +392,14 @@ export default function DashboardPage() {
                     }))}
                     margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
                   >
-                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: "#64748b" }} axisLine={false} tickLine={false} unit=" MB" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--text-muted)" }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: "var(--text-muted)" }} axisLine={false} tickLine={false} unit=" MB" />
                     <Tooltip
                       contentStyle={{
+                        backgroundColor: "var(--bg-elevated)",
                         borderRadius: "12px",
-                        border: "1px solid #e2e8f0",
+                        border: "1px solid var(--border-strong)",
+                        color: "var(--text-main)",
                         fontSize: "12px",
                       }}
                     />
@@ -317,31 +416,38 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 flex flex-col">
+            <div className="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-bold text-slate-900">Recent Activity</h2>
+                <h2 className="text-sm font-bold text-[var(--text-main)]">Recent Activity</h2>
                 <Link
                   href="/activity"
-                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                  className="text-xs font-semibold hover:underline"
+                  style={{ color: "var(--accent-activity)" }}
                 >
                   View log
                 </Link>
               </div>
 
               {data.recentActivity.length === 0 ? (
-                <p className="text-xs text-slate-400 py-8 text-center">No activity recorded yet.</p>
+                <p className="text-xs text-[var(--text-muted)] py-8 text-center">No activity recorded yet.</p>
               ) : (
                 <div className="space-y-3 overflow-y-auto max-h-60 pr-1">
                   {data.recentActivity.map((log) => (
                     <div key={log.id} className="flex items-start gap-2.5 text-xs">
-                      <div className="h-6 w-6 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0 mt-0.5">
+                      <div
+                        className="h-6 w-6 rounded-lg flex items-center justify-center shrink-0 mt-0.5"
+                        style={{
+                          backgroundColor: "var(--accent-activity-tint)",
+                          color: "var(--accent-activity)",
+                        }}
+                      >
                         <Clock className="h-3.5 w-3.5" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-medium text-slate-800 capitalize">
+                        <p className="font-medium text-[var(--text-main)] capitalize">
                           {log.action.replace(/_/g, " ")}
                         </p>
-                        <p className="text-[11px] text-slate-500 truncate">
+                        <p className="text-[11px] text-[var(--text-muted)] truncate">
                           {(log.metadata?.fileName as string) ||
                             (log.metadata?.folderName as string) ||
                             (log.metadata?.email as string) ||
@@ -367,4 +473,3 @@ export default function DashboardPage() {
     </AppShell>
   );
 }
-

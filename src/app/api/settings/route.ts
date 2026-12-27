@@ -18,9 +18,9 @@ export async function PATCH(request: Request) {
   if (ctx.tenant.status !== "active") {
     return NextResponse.json({ error: "Workspace suspended" }, { status: 403 });
   }
-  if (ctx.membership.role !== "tenant_admin") {
+  if (ctx.membership.role !== "owner") {
     return NextResponse.json(
-      { error: "Only tenant administrators can update organization settings." },
+      { error: "Only workspace owners can update organization settings." },
       { status: 403 }
     );
   }

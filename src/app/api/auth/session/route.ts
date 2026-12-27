@@ -15,14 +15,14 @@ export async function GET() {
 
   if (ctx.tenant) {
     const admin = createAdminClient();
-    const { data: files, error } = await admin
-      .from("files")
-      .select("file_size")
-      .eq("tenant_id", ctx.tenant.id);
+    const { data: usageRows, error } = await admin.rpc("get_tenant_usage", {
+      p_tenant_id: ctx.tenant.id,
+    });
+    const row = Array.isArray(usageRows) ? usageRows[0] : usageRows;
 
-    if (!error && files) {
-      storageUsed = files.reduce((sum, f) => sum + Number(f.file_size || 0), 0);
-      storageLimit = Number(ctx.tenant.storage_limit);
+    if (!error && row) {
+      storageUsed = Number(row.used_bytes ?? 0);
+      storageLimit = Number(row.quota_bytes ?? ctx.tenant.storage_limit);
     }
   }
 

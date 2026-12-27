@@ -18,10 +18,15 @@ import {
   Home,
   Loader2,
   CloudUpload,
+  History,
+  Share2,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { FileTypeBadge } from "@/components/vault/file-icon";
 import { FilePreviewModal } from "@/components/vault/preview-modal";
+import { VersionHistoryModal } from "@/components/vault/version-history-modal";
+import { ShareModal } from "@/components/vault/share-modal";
+import { TENANT_QUOTA_BYTES } from "@/config/system";
 import { formatBytes, formatRelativeTime } from "@/lib/utils";
 import type { Folder, VaultFile } from "@/types/database";
 import { useToast } from "@/components/ui/toast";
@@ -46,14 +51,18 @@ function FilesVaultContent() {
   const [dragActive, setDragActive] = useState(false);
 
   const [previewFile, setPreviewFile] = useState<VaultFile | null>(null);
+  const [historyFile, setHistoryFile] = useState<VaultFile | null>(null);
+  const [shareFile, setShareFile] = useState<VaultFile | null>(null);
   const [renamingFile, setRenamingFile] = useState<VaultFile | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [movingFile, setMovingFile] = useState<VaultFile | null>(null);
   const [moveTargetFolderId, setMoveTargetFolderId] = useState<string>("");
   const [moving, setMoving] = useState(false);
+  const [deletingFile, setDeletingFile] = useState<VaultFile | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
-  const [storageStats, setStorageStats] = useState({ used: 0, limit: 524288000 });
+  const [storageStats, setStorageStats] = useState({ used: 0, limit: TENANT_QUOTA_BYTES });
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -99,6 +108,9 @@ function FilesVaultContent() {
     if (!fileList || fileList.length === 0) return;
     setUploading(true);
     let successCount = 0;
+    let deduplicatedCount = 0;
+    let logicalTotal = 0;
+    let physicalTotal = 0;
 
     for (const file of Array.from(fileList)) {
       const formData = new FormData();
@@ -118,14 +130,24 @@ function FilesVaultContent() {
         });
       } else {
         successCount += 1;
+        if (payload.deduplicated) deduplicatedCount += 1;
+        logicalTotal += Number(payload.logicalBytes ?? file.size);
+        physicalTotal += Number(
+          payload.physicalBytesAdded ?? (payload.deduplicated ? 0 : file.size)
+        );
       }
     }
 
     setUploading(false);
     if (successCount > 0) {
+      const saved = Math.max(0, logicalTotal - physicalTotal);
+      const description =
+        deduplicatedCount > 0
+          ? `${deduplicatedCount} deduplicated (0 B extra physical storage for identical content; saved ${formatBytes(saved)}).`
+          : `Added ${formatBytes(physicalTotal)} to your private tenant vault.`;
       toast({
         title: `${successCount} file${successCount > 1 ? "s" : ""} uploaded`,
-        description: "Stored securely in private tenant vault.",
+        description,
         type: "success",
       });
       loadData();
@@ -181,15 +203,18 @@ function FilesVaultContent() {
     loadData();
   }
 
-  async function handleDelete(file: VaultFile) {
-    if (!confirm(`Delete "${file.original_name}" permanently from cloud storage?`)) return;
-    const res = await fetch(`/api/files/${file.id}`, { method: "DELETE" });
+  async function handleConfirmDelete() {
+    if (!deletingFile) return;
+    setDeleting(true);
+    const res = await fetch(`/api/files/${deletingFile.id}`, { method: "DELETE" });
     const payload = await res.json();
+    setDeleting(false);
     if (!res.ok) {
       toast({ title: "Delete failed", description: payload.error, type: "error" });
       return;
     }
     toast({ title: "File deleted", type: "info" });
+    setDeletingFile(null);
     loadData();
   }
 
@@ -219,7 +244,6 @@ function FilesVaultContent() {
     currentFolderId ? f.parent_folder_id === currentFolderId : f.parent_folder_id === null
   );
 
-  // Build breadcrumb path
   const breadcrumbs: Folder[] = [];
   let cursor = folders.find((f) => f.id === currentFolderId);
   while (cursor) {
@@ -235,21 +259,21 @@ function FilesVaultContent() {
         {/* Header & Primary Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950">My Files</h1>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1 flex-wrap">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">My Files</h1>
+            <div className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)] mt-1 flex-wrap">
               <button
                 onClick={() => setCurrentFolderId("")}
-                className="inline-flex items-center gap-1 hover:text-indigo-600 font-medium"
+                className="inline-flex items-center gap-1 hover:underline font-medium"
               >
-                <Home className="h-3.5 w-3.5" />
+                <Home className="h-3.5 w-3.5" style={{ color: "var(--accent-files)" }} />
                 Vault Root
               </button>
               {breadcrumbs.map((bc) => (
                 <span key={bc.id} className="inline-flex items-center gap-1.5">
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                  <ChevronRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                   <button
                     onClick={() => setCurrentFolderId(bc.id)}
-                    className="hover:text-indigo-600 font-medium text-slate-700"
+                    className="hover:underline font-medium text-[var(--text-main)]"
                   >
                     {bc.name}
                   </button>
@@ -261,12 +285,15 @@ function FilesVaultContent() {
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setNewFolderOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--glass-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-recessed)] transition-colors"
             >
-              <FolderPlus className="h-3.5 w-3.5" />
+              <FolderPlus className="h-3.5 w-3.5" style={{ color: "var(--accent-folders)" }} />
               New Folder
             </button>
-            <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors shadow-xs">
+            <label
+              className="cursor-pointer inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-all shadow-xs"
+              style={{ backgroundColor: "var(--accent-files)" }}
+            >
               {uploading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
@@ -276,6 +303,7 @@ function FilesVaultContent() {
               <input
                 type="file"
                 multiple
+                accept=".pdf,.png,.jpg,.jpeg,.docx"
                 className="hidden"
                 onChange={(e) => uploadFiles(e.target.files)}
               />
@@ -295,45 +323,58 @@ function FilesVaultContent() {
             setDragActive(false);
             uploadFiles(e.dataTransfer.files);
           }}
-          className={`rounded-2xl border-2 border-dashed p-5 text-center transition-all ${
+          style={
             dragActive
-              ? "border-indigo-500 bg-indigo-50/70"
-              : "border-slate-200 bg-white hover:border-slate-300"
-          }`}
+              ? {
+                  borderColor: "var(--accent-files)",
+                  backgroundColor: "var(--accent-files-tint)",
+                }
+              : undefined
+          }
+          className="glass-card rounded-2xl border-2 border-dashed border-[var(--border-strong)] p-5 text-center transition-all"
         >
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-slate-600">
-            <CloudUpload className={`h-5 w-5 ${dragActive ? "text-indigo-600" : "text-slate-400"}`} />
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-[var(--text-secondary)]">
+            <CloudUpload
+              className="h-5 w-5"
+              style={{ color: dragActive ? "var(--accent-files)" : "var(--text-muted)" }}
+            />
             <span>
-              Drag & drop files here to upload to{" "}
-              <strong className="text-slate-900">
+              Drag &amp; drop files here to upload to{" "}
+              <strong className="text-[var(--text-main)]">
                 {breadcrumbs.at(-1)?.name || "Vault Root"}
               </strong>{" "}
-              (PDF, Office, PNG/JPG, TXT, ZIP · max 50 MB)
+              (PDF, PNG, JPG, DOCX · max 15 MB tenant quota)
             </span>
           </div>
         </div>
 
-        {/* Subfolders Strip */}
-        {visibleSubfolders.length > 0 && !search && (
+        {/* Subfolders in current view */}
+        {visibleSubfolders.length > 0 && (
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2.5">
               Folders
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {visibleSubfolders.map((folder) => (
                 <button
                   key={folder.id}
                   onClick={() => setCurrentFolderId(folder.id)}
-                  className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/30 p-3 text-left transition-all"
+                  className="glass-card flex items-center gap-3 rounded-xl p-3 text-left hover:border-[var(--border-strong)] transition-all"
                 >
-                  <div className="h-9 w-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <div
+                    className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: "var(--accent-folders-tint)",
+                      color: "var(--accent-folders)",
+                    }}
+                  >
                     <FolderIcon className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900 truncate">
+                    <p className="text-xs font-semibold text-[var(--text-main)] truncate">
                       {folder.name}
                     </p>
-                    <p className="text-[11px] text-slate-400">Open folder</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Open folder</p>
                   </div>
                 </button>
               ))}
@@ -344,13 +385,13 @@ function FilesVaultContent() {
         {/* Filter, Search & View Controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search files by name..."
-              className="w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3.5 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
+              className="input-token w-full rounded-xl pl-10 pr-3.5 py-2 text-xs"
             />
           </div>
 
@@ -358,31 +399,30 @@ function FilesVaultContent() {
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none"
+              className="input-token rounded-xl px-3 py-2 text-xs font-medium"
             >
               <option value="all">All Types</option>
               <option value="document">Documents</option>
               <option value="image">Images</option>
-              <option value="spreadsheet">Spreadsheets</option>
-              <option value="presentation">Presentations</option>
-              <option value="archive">Archives</option>
             </select>
 
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none"
+              className="input-token rounded-xl px-3 py-2 text-xs font-medium"
             >
               <option value="created_at">Newest First</option>
               <option value="original_name">Name (A–Z)</option>
               <option value="file_size">File Size</option>
             </select>
 
-            <div className="flex rounded-xl border border-slate-200 bg-white p-0.5">
+            <div className="flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-recessed)] p-0.5">
               <button
                 onClick={() => setViewMode("list")}
-                className={`p-1.5 rounded-lg ${
-                  viewMode === "list" ? "bg-slate-100 text-slate-900" : "text-slate-400"
+                className={`p-1.5 rounded-lg transition-colors ${
+                  viewMode === "list"
+                    ? "bg-[var(--bg-elevated)] text-[var(--text-main)] shadow-xs"
+                    : "text-[var(--text-muted)]"
                 }`}
                 title="List view"
               >
@@ -390,8 +430,10 @@ function FilesVaultContent() {
               </button>
               <button
                 onClick={() => setViewMode("grid")}
-                className={`p-1.5 rounded-lg ${
-                  viewMode === "grid" ? "bg-slate-100 text-slate-900" : "text-slate-400"
+                className={`p-1.5 rounded-lg transition-colors ${
+                  viewMode === "grid"
+                    ? "bg-[var(--bg-elevated)] text-[var(--text-main)] shadow-xs"
+                    : "text-[var(--text-muted)]"
                 }`}
                 title="Grid view"
               >
@@ -403,22 +445,22 @@ function FilesVaultContent() {
 
         {/* File Table or Grid */}
         {loading ? (
-          <div className="flex items-center justify-center h-48 bg-white rounded-2xl border border-slate-200">
-            <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+          <div className="glass-card rounded-2xl flex items-center justify-center h-48">
+            <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--accent-files)" }} />
           </div>
         ) : files.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-            <p className="text-sm font-semibold text-slate-800">No files found</p>
-            <p className="text-xs text-slate-500 mt-1">
+          <div className="glass-card rounded-2xl p-12 text-center">
+            <p className="text-sm font-semibold text-[var(--text-main)]">No files found</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-1">
               Upload a file above or adjust your search/filter criteria.
             </p>
           </div>
         ) : viewMode === "list" ? (
-          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <div className="glass-card rounded-2xl overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-recessed)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                     <th className="py-3 px-4">File Name</th>
                     <th className="py-3 px-4">Size</th>
                     <th className="py-3 px-4 hidden sm:table-cell">Uploaded</th>
@@ -426,27 +468,38 @@ function FilesVaultContent() {
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
+                <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
                   {files.map((file) => (
-                    <tr key={file.id} className="hover:bg-slate-50/70 transition-colors">
+                    <tr key={file.id} className="hover:bg-[var(--bg-recessed)] transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3 min-w-0">
                           <FileTypeBadge fileType={file.file_type} fileName={file.original_name} />
                           <button
                             onClick={() => setPreviewFile(file)}
-                            className="font-semibold text-slate-900 hover:text-indigo-600 truncate max-w-[240px] sm:max-w-xs text-left"
+                            className="font-semibold text-[var(--text-main)] hover:underline truncate max-w-[200px] sm:max-w-xs text-left"
                           >
                             {file.original_name}
                           </button>
+                          {(file.version_count ?? 1) > 1 && (
+                            <span
+                              className="rounded-md px-1.5 py-0.5 text-[10px] font-mono font-semibold shrink-0"
+                              style={{
+                                backgroundColor: "var(--accent-files-tint)",
+                                color: "var(--accent-files)",
+                              }}
+                            >
+                              {file.version_count}v
+                            </span>
+                          )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 font-mono">
+                      <td className="py-3 px-4 text-[var(--text-secondary)] font-mono tabular-nums">
                         {formatBytes(file.file_size)}
                       </td>
-                      <td className="py-3 px-4 text-slate-500 hidden sm:table-cell">
+                      <td className="py-3 px-4 text-[var(--text-muted)] hidden sm:table-cell">
                         {formatRelativeTime(file.created_at)}
                       </td>
-                      <td className="py-3 px-4 text-slate-600 hidden md:table-cell">
+                      <td className="py-3 px-4 text-[var(--text-secondary)] hidden md:table-cell">
                         {file.uploader?.full_name || "Member"}
                       </td>
                       <td className="py-3 px-4">
@@ -454,16 +507,30 @@ function FilesVaultContent() {
                           <button
                             onClick={() => setPreviewFile(file)}
                             title="Preview"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => handleDownload(file)}
                             title="Download"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
                           >
                             <Download className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setShareFile(file)}
+                            title="Share link"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-dashboard)] hover:bg-[var(--accent-dashboard-tint)]"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => setHistoryFile(file)}
+                            title="Version History"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
+                          >
+                            <History className="h-3.5 w-3.5" />
                           </button>
                           <button
                             onClick={() => {
@@ -471,7 +538,7 @@ function FilesVaultContent() {
                               setRenameValue(file.original_name);
                             }}
                             title="Rename"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-secondary)]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -481,14 +548,14 @@ function FilesVaultContent() {
                               setMoveTargetFolderId(file.folder_id || "");
                             }}
                             title="Move to folder"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-folders)] hover:bg-[var(--accent-folders-tint)]"
                           >
                             <FolderInput className="h-3.5 w-3.5" />
                           </button>
                           <button
-                            onClick={() => handleDelete(file)}
+                            onClick={() => setDeletingFile(file)}
                             title="Delete"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-members)] hover:bg-[var(--accent-members-tint)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -505,17 +572,38 @@ function FilesVaultContent() {
             {files.map((file) => (
               <div
                 key={file.id}
-                className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-4 hover:border-indigo-200 transition-all"
+                className="glass-card rounded-2xl p-4 flex flex-col justify-between gap-4 hover:border-[var(--border-strong)] transition-all"
               >
                 <div className="flex items-start justify-between">
                   <FileTypeBadge fileType={file.file_type} fileName={file.original_name} size="lg" />
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={() => setPreviewFile(file)}
+                      title="Preview"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       onClick={() => handleDownload(file)}
                       title="Download"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
                     >
                       <Download className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setShareFile(file)}
+                      title="Share link"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-dashboard)] hover:bg-[var(--accent-dashboard-tint)]"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setHistoryFile(file)}
+                      title="Version History"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-files)] hover:bg-[var(--accent-files-tint)]"
+                    >
+                      <History className="h-3.5 w-3.5" />
                     </button>
                     <button
                       onClick={() => {
@@ -523,14 +611,14 @@ function FilesVaultContent() {
                         setMoveTargetFolderId(file.folder_id || "");
                       }}
                       title="Move to folder"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-folders)] hover:bg-[var(--accent-folders-tint)]"
                     >
                       <FolderInput className="h-3.5 w-3.5" />
                     </button>
                     <button
-                      onClick={() => handleDelete(file)}
+                      onClick={() => setDeletingFile(file)}
                       title="Delete"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--accent-members)] hover:bg-[var(--accent-members-tint)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -539,11 +627,11 @@ function FilesVaultContent() {
                 <div>
                   <button
                     onClick={() => setPreviewFile(file)}
-                    className="text-xs font-bold text-slate-900 hover:text-indigo-600 truncate block w-full text-left"
+                    className="text-xs font-bold text-[var(--text-main)] hover:underline truncate block w-full text-left"
                   >
                     {file.original_name}
                   </button>
-                  <p className="text-[11px] text-slate-500 mt-1">
+                  <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
                     {formatBytes(file.file_size)} · {formatRelativeTime(file.created_at)}
                   </p>
                 </div>
@@ -560,33 +648,47 @@ function FilesVaultContent() {
         onDownload={handleDownload}
       />
 
+      {/* Version History Modal */}
+      <VersionHistoryModal
+        file={historyFile}
+        onClose={() => setHistoryFile(null)}
+        onRestored={() => void loadData()}
+      />
+
+      {/* Share Link Modal */}
+      <ShareModal
+        file={shareFile}
+        onClose={() => setShareFile(null)}
+      />
+
       {/* Rename Modal */}
       {renamingFile && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleRenameSubmit}
-            className="bg-white rounded-2xl border border-slate-200 p-6 w-full max-w-md space-y-4 shadow-xl"
+            className="glass-elevated rounded-2xl p-6 w-full max-w-md space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900">Rename File</h3>
+            <h3 className="text-base font-bold text-[var(--text-main)]">Rename File</h3>
             <input
               autoFocus
               type="text"
               required
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRenamingFile(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+                className="rounded-xl border border-[var(--border-strong)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                style={{ backgroundColor: "var(--accent-files)" }}
               >
                 Save Name
               </button>
@@ -597,21 +699,21 @@ function FilesVaultContent() {
 
       {/* Move File Modal */}
       {movingFile && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleMoveSubmit}
-            className="bg-white rounded-2xl border border-slate-200 p-6 w-full max-w-md space-y-4 shadow-xl"
+            className="glass-elevated rounded-2xl p-6 w-full max-w-md space-y-4"
           >
             <div>
-              <h3 className="text-base font-bold text-slate-900">Move File</h3>
-              <p className="text-xs text-slate-500 mt-0.5 truncate">
+              <h3 className="text-base font-bold text-[var(--text-main)]">Move File</h3>
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5 truncate">
                 Select destination for {movingFile.original_name}
               </p>
             </div>
             <select
               value={moveTargetFolderId}
               onChange={(e) => setMoveTargetFolderId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
             >
               <option value="">Vault Root (No Folder)</option>
               {folders.map((folder) => (
@@ -624,14 +726,15 @@ function FilesVaultContent() {
               <button
                 type="button"
                 onClick={() => setMovingFile(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+                className="rounded-xl border border-[var(--border-strong)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={moving}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                style={{ backgroundColor: "var(--accent-files)" }}
               >
                 {moving ? "Moving..." : "Move File"}
               </button>
@@ -640,34 +743,65 @@ function FilesVaultContent() {
         </div>
       )}
 
-      {/* Create Folder Modal */}
+      {/* Delete File Confirmation Modal */}
+      {deletingFile && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="glass-elevated rounded-2xl p-6 w-full max-w-md space-y-4">
+            <h3 className="text-base font-bold text-[var(--text-main)]">Delete File</h3>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Delete <strong className="text-[var(--text-main)]">{deletingFile.original_name}</strong> and its retained versions? Unreferenced storage space will be freed immediately.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeletingFile(null)}
+                className="rounded-xl border border-[var(--border-strong)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                style={{ backgroundColor: "var(--accent-members)" }}
+              >
+                {deleting ? "Deleting..." : "Delete File"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* New Folder Modal */}
       {newFolderOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateFolder}
-            className="bg-white rounded-2xl border border-slate-200 p-6 w-full max-w-md space-y-4 shadow-xl"
+            className="glass-elevated rounded-2xl p-6 w-full max-w-md space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900">Create New Folder</h3>
+            <h3 className="text-base font-bold text-[var(--text-main)]">Create Folder</h3>
             <input
               autoFocus
               type="text"
               required
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="e.g. Semester 6 Notes"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+              placeholder="e.g. Semester 4 Notes"
+              className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNewFolderOpen(false)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+                className="rounded-xl border border-[var(--border-strong)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="rounded-xl px-4 py-2 text-xs font-semibold text-white"
+                style={{ backgroundColor: "var(--accent-folders)" }}
               >
                 Create Folder
               </button>
@@ -681,9 +815,8 @@ function FilesVaultContent() {
 
 export default function FilesPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F8F9FB]" />}>
+    <Suspense fallback={<div className="min-h-screen atmospheric-canvas" />}>
       <FilesVaultContent />
     </Suspense>
   );
 }
-

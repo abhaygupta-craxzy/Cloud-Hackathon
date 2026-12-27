@@ -21,6 +21,10 @@ export async function PATCH(
     return NextResponse.json({ error: "Workspace suspended" }, { status: 403 });
   }
 
+  if (ctx.tenant.status !== "active") {
+    return NextResponse.json({ error: "Workspace suspended" }, { status: 403 });
+  }
+
   const { id } = await context.params;
   const body = await request.json().catch(() => null);
   const parsed = renameSchema.safeParse(body);
@@ -87,6 +91,10 @@ export async function DELETE(
     return NextResponse.json({ error: "No active organization" }, { status: 403 });
   }
 
+  if (ctx.tenant.status !== "active") {
+    return NextResponse.json({ error: "Workspace suspended" }, { status: 403 });
+  }
+
   const { id } = await context.params;
   const admin = createAdminClient();
 
@@ -101,10 +109,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Folder not found" }, { status: 404 });
   }
 
-  const isAdmin = ctx.membership.role === "tenant_admin";
-  if (!isAdmin && folder.created_by !== ctx.userId) {
+  const isOwner = ctx.membership.role === "owner";
+  if (!isOwner && folder.created_by !== ctx.userId) {
     return NextResponse.json(
-      { error: "Only tenant administrators or the folder creator can delete this folder." },
+      { error: "Only workspace owners or the folder creator can delete this folder." },
       { status: 403 }
     );
   }

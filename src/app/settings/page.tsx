@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, Loader2, Save, ShieldCheck } from "lucide-react";
+import { Building2, Loader2, Palette, Save, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { ThemeSwitcher } from "@/components/ui/theme-switcher";
+import { useTheme } from "@/components/theme-provider";
 import { formatBytes } from "@/lib/utils";
 import type { TenantContext } from "@/types/database";
 import { useToast } from "@/components/ui/toast";
 
 export default function SettingsPage() {
   const { toast } = useToast();
+  const { preference, resolvedTheme } = useTheme();
   const [ctx, setCtx] = useState<TenantContext | null>(null);
   const [name, setName] = useState("");
   const [orgType, setOrgType] = useState("");
@@ -29,7 +32,7 @@ export default function SettingsPage() {
       .catch(() => setLoading(false));
   }, []);
 
-  const isAdmin = ctx?.membership?.role === "tenant_admin";
+  const isOwner = ctx?.membership?.role === "owner";
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -52,84 +55,105 @@ export default function SettingsPage() {
     <AppShell>
       <div className="space-y-6 max-w-2xl">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-main)]">
             Organization Settings
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Workspace configuration, tenant metadata, and isolation details.
+          <p className="text-sm text-[var(--text-secondary)] mt-0.5">
+            Workspace configuration, appearance preferences, and tenant isolation metadata.
           </p>
         </div>
 
+        {/* Appearance / Dual-Theme Selector */}
+        <div className="glass-card rounded-2xl p-6 space-y-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-main)]">
+            <Palette className="h-4 w-4" style={{ color: "var(--accent-settings)" }} />
+            Appearance &amp; Theme
+          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Choose System to follow your device&apos;s OS preference automatically, or lock to Light (Premium Frosted White) or Dark (True Black Atmospheric Glassmorphism).
+          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <ThemeSwitcher />
+            <span className="text-xs text-[var(--text-muted)]">
+              Active:{" "}
+              <strong className="text-[var(--text-main)] capitalize">{preference}</strong>
+              {preference === "system" ? ` (resolved: ${resolvedTheme})` : ""}
+            </span>
+          </div>
+        </div>
+
         {loading ? (
-          <div className="flex items-center justify-center h-48 bg-white rounded-2xl border border-slate-200">
-            <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
+          <div className="glass-card rounded-2xl flex items-center justify-center h-48">
+            <Loader2 className="h-5 w-5 animate-spin" style={{ color: "var(--accent-settings)" }} />
           </div>
         ) : !ctx?.tenant ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-sm text-slate-500">
+          <div className="glass-card rounded-2xl p-8 text-sm text-[var(--text-secondary)]">
             No active organization found.
           </div>
         ) : (
           <div className="space-y-5">
-            <form
-              onSubmit={handleSave}
-              className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
-            >
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <Building2 className="h-4 w-4 text-indigo-600" />
+            <form onSubmit={handleSave} className="glass-card rounded-2xl p-6 space-y-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-main)]">
+                <Building2 className="h-4 w-4" style={{ color: "var(--accent-settings)" }} />
                 General Workspace Profile
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                   Organization Name
                 </label>
                 <input
                   type="text"
-                  disabled={!isAdmin}
+                  disabled={!isOwner}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                  className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-60"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
                   Organization Type
                 </label>
                 <input
                   type="text"
-                  disabled={!isAdmin}
+                  disabled={!isOwner}
                   value={orgType}
                   onChange={(e) => setOrgType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm disabled:bg-slate-50 disabled:text-slate-500 focus:border-indigo-500 focus:outline-none"
+                  className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm disabled:opacity-60"
                 />
               </div>
 
-              {isAdmin && (
+              {isOwner && (
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-60 transition-all"
+                  style={{ backgroundColor: "var(--accent-settings)" }}
                 >
-                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
                   Save Changes
                 </button>
               )}
             </form>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3 text-xs">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+            <div className="glass-card rounded-2xl p-6 space-y-3 text-xs">
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-main)]">
+                <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent-security)" }} />
                 Tenant Isolation Metadata
               </div>
               <div className="grid sm:grid-cols-2 gap-3 pt-1">
-                <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
-                  <p className="text-slate-500">Tenant ID</p>
-                  <p className="font-mono text-slate-900 mt-0.5 break-all">{ctx.tenant.id}</p>
+                <div className="surface-recessed rounded-xl p-3">
+                  <p className="text-[var(--text-muted)]">Tenant ID</p>
+                  <p className="font-mono text-[var(--text-main)] mt-0.5 break-all">{ctx.tenant.id}</p>
                 </div>
-                <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
-                  <p className="text-slate-500">Storage Quota</p>
-                  <p className="font-semibold text-slate-900 mt-0.5">
+                <div className="surface-recessed rounded-xl p-3">
+                  <p className="text-[var(--text-muted)]">Storage Quota</p>
+                  <p className="font-semibold text-[var(--text-main)] mt-0.5 tabular-nums">
                     {formatBytes(ctx.tenant.storage_limit)}
                   </p>
                 </div>
@@ -141,4 +165,3 @@ export default function SettingsPage() {
     </AppShell>
   );
 }
-

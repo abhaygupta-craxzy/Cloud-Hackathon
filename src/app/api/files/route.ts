@@ -4,12 +4,9 @@ import { getTenantContext } from "@/lib/auth/context";
 import { createAdminClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-import {
-  ALLOWED_MIME_TYPES,
-  MAX_FILE_SIZE_BYTES,
-  getFileCategory,
-  sanitizeFileName,
-} from "@/lib/utils";
+import { MAX_FILE_VERSIONS } from "@/config/system";
+import { computeSha256, validateUploadedFile } from "@/lib/files/validation";
+import { getFileCategory, sanitizeFileName } from "@/lib/utils";
 import { logActivity } from "@/lib/activity";
 
 const BUCKET = "campusdrive-vault";
@@ -37,7 +34,7 @@ export async function GET(request: Request) {
   const admin = createAdminClient();
   let query = admin
     .from("files")
-    .select("*, uploader:uploaded_by(full_name, email)")
+    .select("id, tenant_id, folder_id, original_name, mime_type, file_type, file_size, uploaded_by, current_version_id, version_count, created_at, updated_at, uploader:uploaded_by(full_name, email)")
     .eq("tenant_id", ctx.tenant.id);
 
   if (folderId === "root") {
@@ -89,22 +86,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No file provided" }, { status: 400 });
   }
 
-  if (file.size <= 0) {
-    return NextResponse.json({ error: "File is empty" }, { status: 400 });
-  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const validation = validateUploadedFile(
+    file.name,
+    file.type || "",
+    file.size,
+    buffer
+  );
 
-  if (file.size > MAX_FILE_SIZE_BYTES) {
+  if (!validation.ok) {
     return NextResponse.json(
-      { error: "File exceeds the 50 MB per-file upload limit." },
-      { status: 413 }
-    );
-  }
-
-  const mimeType = file.type || "application/octet-stream";
-  if (!ALLOWED_MIME_TYPES.has(mimeType)) {
-    return NextResponse.json(
-      { error: `Unsupported file type (${mimeType}). Supported: PDF, Office docs, PNG/JPG/WEBP, TXT, CSV, ZIP.` },
-      { status: 415 }
+      { error: validation.error },
+      { status: validation.status }
     );
   }
 
@@ -124,32 +117,18 @@ export async function POST(request: Request) {
     }
   }
 
-  // Server-side quota enforcement before upload
-  const { data: existingFiles } = await admin
-    .from("files")
-    .select("file_size")
-    .eq("tenant_id", ctx.tenant.id);
+  const contentHash = computeSha256(buffer);
+  const fileCategory = getFileCategory(validation.mimeType, file.name);
 
-  const usedBytes = (existingFiles ?? []).reduce(
-    (sum, item) => sum + Number(item.file_size || 0),
-    0
-  );
-
-  if (usedBytes + file.size > ctx.tenant.storage_limit) {
-    return NextResponse.json(
-      { error: "Organization storage quota exceeded. Delete files or contact your administrator." },
-      { status: 403 }
-    );
-  }
-
+  // Always upload to a unique Storage path; the transactional RPC is the sole
+  // authority for quota enforcement and tenant-scoped deduplication.
   const safeName = sanitizeFileName(file.name);
-  const storagePath = `${ctx.tenant.id}/${crypto.randomUUID()}-${safeName}`;
-  const arrayBuffer = await file.arrayBuffer();
+  const uploadedStoragePath = `${ctx.tenant.id}/${crypto.randomUUID()}-${safeName}`;
 
   const { error: uploadError } = await admin.storage
     .from(BUCKET)
-    .upload(storagePath, Buffer.from(arrayBuffer), {
-      contentType: mimeType,
+    .upload(uploadedStoragePath, buffer, {
+      contentType: validation.mimeType,
       upsert: false,
     });
 
@@ -157,27 +136,72 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: uploadError.message }, { status: 500 });
   }
 
-  const fileCategory = getFileCategory(mimeType, file.name);
+  // Commit atomically via concurrency-safe RPC (locks tenant row, enforces quota,
+  // reuses existing blob if identical, creates version, and enforces 3-version retention)
+  const { data: rpcData, error: rpcError } = await admin.rpc(
+    "commit_file_upload",
+    {
+      p_tenant_id: ctx.tenant.id,
+      p_folder_id: folderId,
+      p_user_id: ctx.userId,
+      p_original_name: file.name,
+      p_storage_path: uploadedStoragePath,
+      p_mime_type: validation.mimeType,
+      p_file_type: fileCategory,
+      p_file_size: buffer.length,
+      p_content_hash: contentHash,
+      p_max_versions: MAX_FILE_VERSIONS,
+    }
+  );
 
-  const { data: record, error: dbError } = await admin
+  if (rpcError || !rpcData || !rpcData.ok) {
+    await admin.storage.from(BUCKET).remove([uploadedStoragePath]);
+
+    if (rpcData?.status === 403 && rpcData?.used_bytes !== undefined) {
+      const usedBytes = Number(rpcData.used_bytes);
+      const requestedBytes = Number(rpcData.requested_bytes);
+      const availableBytes = Number(rpcData.available_bytes);
+      const quotaBytes = Number(rpcData.quota_bytes);
+      return NextResponse.json(
+        {
+          error: `Tenant storage quota exceeded. Used: ${usedBytes} bytes, Requested: ${requestedBytes} bytes, Available: ${availableBytes} bytes (Quota: ${quotaBytes} bytes).`,
+          usedBytes,
+          requestedBytes,
+          availableBytes,
+          quotaBytes,
+        },
+        { status: 403 }
+      );
+    }
+
+    return NextResponse.json(
+      { error: rpcError?.message || rpcData?.error || "Failed to commit file upload" },
+      { status: Number(rpcData?.status) || 500 }
+    );
+  }
+
+  // Clean up any orphaned storage objects (including uploadedStoragePath when deduplicated,
+  // or evicted >3rd versions whose ref_count dropped to 0)
+  const orphanPaths: string[] = Array.isArray(rpcData.orphan_paths)
+    ? rpcData.orphan_paths.filter((p: unknown): p is string => typeof p === "string" && p.length > 0)
+    : [];
+  if (orphanPaths.length > 0) {
+    const { error: cleanupErr } = await admin.storage.from(BUCKET).remove(orphanPaths);
+    if (cleanupErr) {
+      console.error("Failed to remove orphaned storage objects:", orphanPaths, cleanupErr);
+    }
+  }
+
+  const { data: record, error: fetchError } = await admin
     .from("files")
-    .insert({
-      tenant_id: ctx.tenant.id,
-      folder_id: folderId,
-      original_name: file.name,
-      storage_path: storagePath,
-      mime_type: mimeType,
-      file_type: fileCategory,
-      file_size: file.size,
-      uploaded_by: ctx.userId,
-    })
-    .select("*, uploader:uploaded_by(full_name, email)")
+    .select("id, tenant_id, folder_id, original_name, mime_type, file_type, file_size, uploaded_by, current_version_id, version_count, created_at, updated_at, uploader:uploaded_by(full_name, email)")
+    .eq("id", rpcData.file_id)
+    .eq("tenant_id", ctx.tenant.id)
     .single();
 
-  if (dbError || !record) {
-    await admin.storage.from(BUCKET).remove([storagePath]);
+  if (fetchError || !record) {
     return NextResponse.json(
-      { error: dbError?.message || "Failed to save file metadata" },
+      { error: fetchError?.message || "File committed but failed to load metadata" },
       { status: 500 }
     );
   }
@@ -188,9 +212,24 @@ export async function POST(request: Request) {
     action: "file_uploaded",
     resourceType: "file",
     resourceId: record.id,
-    metadata: { fileName: file.name, fileSize: file.size, fileType: fileCategory },
+    metadata: {
+      fileName: file.name,
+      fileSize: buffer.length,
+      fileType: fileCategory,
+      versionNumber: rpcData.version_number,
+      deduplicated: Boolean(rpcData.deduplicated),
+    },
   });
 
-  return NextResponse.json({ file: record }, { status: 201 });
+  return NextResponse.json(
+    {
+      file: record,
+      deduplicated: Boolean(rpcData.deduplicated),
+      versionNumber: rpcData.version_number,
+      logicalBytes: buffer.length,
+      physicalBytesAdded: rpcData.deduplicated ? 0 : buffer.length,
+    },
+    { status: 201 }
+  );
 }
 

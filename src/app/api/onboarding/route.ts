@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getTenantContext } from "@/lib/auth/context";
 import { createAdminClient } from "@/lib/supabase/server";
-import { DEFAULT_TENANT_STORAGE_LIMIT, slugify } from "@/lib/utils";
+import { TENANT_QUOTA_BYTES } from "@/config/system";
+import { slugify } from "@/lib/utils";
 import { logActivity } from "@/lib/activity";
 
 const onboardingSchema = z.object({
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       slug: uniqueSlug,
       organization_type: organizationType,
       status: "active",
-      storage_limit: DEFAULT_TENANT_STORAGE_LIMIT,
+      storage_limit: TENANT_QUOTA_BYTES,
     })
     .select("*")
     .single();
@@ -65,11 +66,11 @@ export async function POST(request: Request) {
     );
   }
 
-  // Assign creator as tenant_admin server-side
+  // Assign creator as owner server-side
   const { error: memberError } = await admin.from("memberships").insert({
     tenant_id: tenant.id,
     user_id: ctx.userId,
-    role: "tenant_admin",
+    role: "owner",
     status: "active",
   });
 
