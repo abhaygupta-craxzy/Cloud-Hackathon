@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Building2, Loader2, Palette, Save, ShieldCheck } from "lucide-react";
+import { Building2, Loader2, Lock, Palette, Save, ShieldCheck } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { AppShell } from "@/components/layout/app-shell";
 import { ThemeSwitcher } from "@/components/ui/theme-switcher";
 import { useTheme } from "@/components/theme-provider";
@@ -17,6 +18,9 @@ export default function SettingsPage() {
   const [orgType, setOrgType] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/session")
@@ -139,6 +143,92 @@ export default function SettingsPage() {
                   Save Changes
                 </button>
               )}
+            </form>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (newPassword.length < 6) {
+                  toast({
+                    title: "Password too short",
+                    description: "Use at least 6 characters.",
+                    type: "error",
+                  });
+                  return;
+                }
+                if (newPassword !== confirmPassword) {
+                  toast({
+                    title: "Passwords do not match",
+                    description: "Re-enter the same password in both fields.",
+                    type: "error",
+                  });
+                  return;
+                }
+                setUpdatingPassword(true);
+                const supabase = createClient();
+                const { error } = await supabase.auth.updateUser({ password: newPassword });
+                setUpdatingPassword(false);
+                if (error) {
+                  toast({ title: "Password update failed", description: error.message, type: "error" });
+                  return;
+                }
+                setNewPassword("");
+                setConfirmPassword("");
+                toast({
+                  title: "Password updated",
+                  description: "Your account password has been changed.",
+                  type: "success",
+                });
+              }}
+              className="glass-card rounded-2xl p-6 space-y-4"
+            >
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-main)]">
+                <Lock className="h-4 w-4" style={{ color: "var(--accent-primary)" }} />
+                Change Password
+              </div>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                    New Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min. 6 characters"
+                    className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[var(--text-secondary)] mb-1.5">
+                    Confirm Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="input-token w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={updatingPassword}
+                className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-60 transition-all"
+                style={{ backgroundColor: "var(--accent-primary)" }}
+              >
+                {updatingPassword ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Lock className="h-3.5 w-3.5" />
+                )}
+                Update Password
+              </button>
             </form>
 
             <div className="glass-card rounded-2xl p-6 space-y-3 text-xs">

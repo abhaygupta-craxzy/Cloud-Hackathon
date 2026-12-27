@@ -26,34 +26,99 @@ function ResetPasswordForm() {
   useEffect(() => {
     if (errorDesc) return;
     const supabase = createClient();
+    let active = true;
 
-    const code = searchParams.get("code");
-    if (code) {
-      supabase.auth
-        .exchangeCodeForSession(code)
-        .then(({ error: exchangeError }) => {
-          if (exchangeError) {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if ((event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") && session) {
+        setError(null);
+        setReady(true);
+        setChecking(false);
+      }
+    });
+
+    async function resolveRecovery() {
+      // 1. PKCE ?code=...
+      const code = searchParams.get("code");
+      if (code) {
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (!active) return;
+        if (exchangeError) {
+          setError("This password reset link is invalid or has expired.");
+        } else {
+          setReady(true);
+        }
+        setChecking(false);
+        return;
+      }
+
+      // 2. OTP ?token_hash=...&type=recovery
+      const tokenHash = searchParams.get("token_hash");
+      const type = searchParams.get("type");
+      if (tokenHash && type === "recovery") {
+        const { error: verifyError } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: "recovery",
+        });
+        if (!active) return;
+        if (verifyError) {
+          setError("This password reset link is invalid or has expired.");
+        } else {
+          setReady(true);
+        }
+        setChecking(false);
+        return;
+      }
+
+      // 3. Implicit hash fragment #access_token=...&refresh_token=...
+      if (typeof window !== "undefined" && window.location.hash) {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+        const hashError = hashParams.get("error_description") || hashParams.get("error");
+        if (hashError) {
+          if (!active) return;
+          setError(hashError);
+          setChecking(false);
+          return;
+        }
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
+        if (accessToken && refreshToken) {
+          const { error: sessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (!active) return;
+          if (sessionError) {
             setError("This password reset link is invalid or has expired.");
           } else {
             setReady(true);
           }
           setChecking(false);
-        })
-        .catch(() => {
-          setError("Unable to verify recovery link.");
-          setChecking(false);
-        });
-      return;
-    }
+          return;
+        }
+      }
 
-    supabase.auth.getSession().then(({ data }) => {
+      // 4. Existing session fallback
+      const { data } = await supabase.auth.getSession();
+      if (!active) return;
       if (data.session) {
         setReady(true);
       } else {
         setError("Your password reset link is missing or has expired. Please request a new one.");
       }
       setChecking(false);
+    }
+
+    resolveRecovery().catch(() => {
+      if (!active) return;
+      setError("Unable to verify recovery link.");
+      setChecking(false);
     });
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
   }, [errorDesc, searchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
