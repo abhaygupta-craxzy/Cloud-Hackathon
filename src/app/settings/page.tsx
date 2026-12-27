@@ -41,18 +41,21 @@ export default function SettingsPage() {
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
-    const res = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, organization_type: orgType }),
-    });
-    const payload = await res.json();
-    setSaving(false);
-    if (!res.ok) {
-      toast({ title: "Save failed", description: payload.error, type: "error" });
-      return;
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, organization_type: orgType }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({ title: "Save failed", description: payload?.error || "Could not update settings", type: "error" });
+        return;
+      }
+      toast({ title: "Organization settings updated", type: "success" });
+    } finally {
+      setSaving(false);
     }
-    toast({ title: "Organization settings updated", type: "success" });
   }
 
   return (

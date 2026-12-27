@@ -52,20 +52,23 @@ export default function FoldersPage() {
     const trimmed = name.trim();
     if (!trimmed) return;
     setCreating(true);
-    const res = await fetch("/api/folders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: trimmed }),
-    });
-    const payload = await res.json();
-    setCreating(false);
-    if (!res.ok) {
-      toast({ title: "Error", description: payload.error, type: "error" });
-      return;
+    try {
+      const res = await fetch("/api/folders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({ title: "Error", description: payload?.error || "Could not create folder", type: "error" });
+        return;
+      }
+      toast({ title: "Folder created", type: "success" });
+      setName("");
+      loadFolders();
+    } finally {
+      setCreating(false);
     }
-    toast({ title: "Folder created", type: "success" });
-    setName("");
-    loadFolders();
   }
 
   async function handleRenameSubmit(e: React.FormEvent) {
@@ -77,35 +80,41 @@ export default function FoldersPage() {
       return;
     }
     setRenaming(true);
-    const res = await fetch(`/api/folders/${renamingFolder.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: trimmed }),
-    });
-    const payload = await res.json();
-    setRenaming(false);
-    if (!res.ok) {
-      toast({ title: "Rename failed", description: payload.error, type: "error" });
-      return;
+    try {
+      const res = await fetch(`/api/folders/${renamingFolder.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({ title: "Rename failed", description: payload?.error || "Could not rename folder", type: "error" });
+        return;
+      }
+      toast({ title: "Folder renamed", type: "success" });
+      setRenamingFolder(null);
+      loadFolders();
+    } finally {
+      setRenaming(false);
     }
-    toast({ title: "Folder renamed", type: "success" });
-    setRenamingFolder(null);
-    loadFolders();
   }
 
   async function handleConfirmDelete() {
     if (!deletingFolder) return;
     setDeleting(true);
-    const res = await fetch(`/api/folders/${deletingFolder.id}`, { method: "DELETE" });
-    const payload = await res.json();
-    setDeleting(false);
-    if (!res.ok) {
-      toast({ title: "Delete failed", description: payload.error, type: "error" });
-      return;
+    try {
+      const res = await fetch(`/api/folders/${deletingFolder.id}`, { method: "DELETE" });
+      const payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast({ title: "Delete failed", description: payload?.error || "Could not delete folder", type: "error" });
+        return;
+      }
+      toast({ title: "Folder deleted", type: "info" });
+      setDeletingFolder(null);
+      loadFolders();
+    } finally {
+      setDeleting(false);
     }
-    toast({ title: "Folder deleted", type: "info" });
-    setDeletingFolder(null);
-    loadFolders();
   }
 
   const filtered = folders.filter((f) =>
